@@ -1,0 +1,14 @@
+{
+  "GUID": "xcara.testkit.observer",
+  "Author": "xCara",
+  "Name": "Testkit Observer",
+  "Description": "Read-only mission timeline logger: writes gold, popularity, population, units and buildings per player as JSON lines to BepInEx/testkit for offline analysis.",
+  "Version": "0.1.0",
+  "SupportedGameVersions": [ "2.8.0.2" ],
+  "Manifest": 1,
+  "NetworkMode": 1,
+  "MinimumScriptExtenderVersion": "2.14.0",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.26.0" }
+  ]
+}

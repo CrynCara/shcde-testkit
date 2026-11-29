@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests for the pure parts of the ExampleScenario mod (opponent list parsing). The source file is linked.
+    No game installation needed. Run: dotnet test -c Release   (from this folder)
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\ExampleScenario\OpponentList.cs" Link="Linked\OpponentList.cs" />
+    <Compile Include="..\ExampleScenario\SpectatorOverload.cs" Link="Linked\SpectatorOverload.cs" />
+    <Compile Include="..\ExampleScenario\BriefingGate.cs" Link="Linked\BriefingGate.cs" />
+    <Compile Include="..\ExampleScenario\MapLabel.cs" Link="Linked\MapLabel.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.5.1" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.5.1" />
+  </ItemGroup>
+</Project>

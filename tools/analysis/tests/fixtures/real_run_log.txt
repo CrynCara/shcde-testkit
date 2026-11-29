@@ -1,0 +1,7 @@
+[Info   :Testkit Example Scenario] TESTKIT scenario: disabled (set [Scenario] Enabled = true to run).
+[Info   :PR2Abnahme] [2026-11-29 16:58:35.705] INGAME_TEST run=440112cd888040b9a9124ab4cd3fe5b1 step=start-skirmish
+[Info   :PR2Abnahme] [2026-11-29 16:59:29.861] INGAME_TEST run=440112cd888040b9a9124ab4cd3fe5b1 step=close-briefing
+[Info   :PR2Abnahme] [2026-11-29 16:59:30.061] INGAME_TEST run=440112cd888040b9a9124ab4cd3fe5b1 step=wait-for-wells
+[Info   :PR2Abnahme] [2026-11-29 16:59:30.887] INGAME_TEST run=440112cd888040b9a9124ab4cd3fe5b1 step=probe-wells
+[Info   :PR2Abnahme] [2026-11-29 16:59:37.287] INGAME_TEST run=440112cd888040b9a9124ab4cd3fe5b1 step=evaluate
+[Info   :PR2Abnahme] [2026-11-29 16:59:37.305] INGAME_TEST run=440112cd888040b9a9124ab4cd3fe5b1 result=PASS step=evaluate detail=

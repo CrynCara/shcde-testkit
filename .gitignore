@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+build/
+
+# Visual Studio / IDE
+*.user
+.vs/
+
+# Python
+__pycache__/
+*.pyc
+
+# Test output and logs
+*.jsonl
+*.log
+
+# Local planning files
+.superpowers/

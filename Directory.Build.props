@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    Build output location for all projects in this repository.
+    Adjust for your machine: set TESTKIT_BUILD_ROOT or change the default below.
+  -->
+  <PropertyGroup>
+    <TESTKIT_BUILD_ROOT Condition="'$(TESTKIT_BUILD_ROOT)' == ''">$(MSBuildThisFileDirectory)build\$(MSBuildProjectName)\</TESTKIT_BUILD_ROOT>
+    <BaseIntermediateOutputPath>$(TESTKIT_BUILD_ROOT)obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(TESTKIT_BUILD_ROOT)bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests for the pure (Unity- and game-free) parts of the Observer mod. The source files are linked,
+    not copied. No game installation needed.
+    Run: dotnet test -c Release   (from this folder)
+    One test also feeds a generated log through tools/analysis (py -3); it is skipped
+    (Inconclusive) when no Python launcher is found.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Observer\ObserverModel.cs" Link="Linked\ObserverModel.cs" />
+    <Compile Include="..\Observer\JsonlWriter.cs" Link="Linked\JsonlWriter.cs" />
+    <Compile Include="..\Observer\LogFile.cs" Link="Linked\LogFile.cs" />
+    <Compile Include="..\Observer\SampleSchedule.cs" Link="Linked\SampleSchedule.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.5.1" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.5.1" />
+  </ItemGroup>
+</Project>
