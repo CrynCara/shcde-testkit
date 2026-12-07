@@ -36,6 +36,7 @@ Section `[Scenario]`:
 | `PeaceTimeMinutes` | `-1` | `-1` keeps the lobby default; `0..120` sets peace time (needs a lobby that offers it) |
 | `RunMinutes` | `3` | minutes of game time to run (native map ticks, 40 per second; paused time does not count) |
 | `QuitWhenDone` | `false` | quit the game after the result (pass, fail or cancel) |
+| `RunInBackground` | `true` | keep the game running while its window has no focus; needed when several instances run scenarios at the same time |
 | `Spectator` | `false` | start the skirmish in spectator mode: no human player, the AI lords play each other. Needs an APIShared with the spectator overload (see Requirements); the overload is called through reflection, so the mod builds against any APIShared. Without it the mod logs one error, `Spectator=true needs an APIShared build with spectator support (StartSkirmish(..., bool spectator))`, and starts nothing |
 
 An invalid configuration (empty map, unknown lord) is logged once as an error and nothing is started.

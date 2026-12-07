@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Runs safety checks first and starts nothing unless all pass (each failure: exit 1, message on stderr):
-    - the game is not already running
+    - the game is not already running from this folder (games running from other folders, for example
+      instances made with game-instance.ps1, are allowed and listed)
     - the game exe (-ExeName, exact name) exists in -GameDir
     - the manifest describes this folder: its installdir equals the name of -GameDir (a copied game folder, for
       example a second "- modded" folder, is not described by the manifest and is refused). The manifest is
@@ -15,7 +16,11 @@
     - TargetBuildID is 0 or equal to buildid (no queued update)
     - with -ExpectedBuild: buildid equals it
 
-  Then the exe is started with Start-Process (working directory = -GameDir, no arguments) and the PID is printed.
+  Instances (a folder with instance.json, made by game-instance.ps1) are copies: the Steam manifest checks are
+  run against the instance's source folder instead, and the copy itself must still contain steam_appid.txt.
+
+  Then the exe is started with Start-Process (working directory = -GameDir, arguments from -GameArgs; -Windowed
+  adds "-screen-fullscreen 0 -screen-width <Width> -screen-height <Height>") and the PID is printed.
   This tool never calls steam.exe and never uses steam:// URLs.
 
   With -WaitForLog it waits until BepInEx\LogOutput.log contains a match for the regex -ReadyPattern in content
@@ -44,6 +49,10 @@ param(
     [int]$TimeoutSeconds = 180,
     [switch]$DryRun,
     [string]$ProcessName = 'Stronghold Crusader Definitive Edition',
+    [string[]]$GameArgs = @(),
+    [switch]$Windowed,
+    [int]$Width = 1280,
+    [int]$Height = 720,
     [switch]$SelfTest
 )
 
@@ -213,16 +222,45 @@ if (-not $SteamAppsDir) {
 $SteamAppsDir =$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SteamAppsDir)
 
 # ---- safety checks ----
-$running = @(Get-Process | Where-Object { $_.ProcessName -like $ProcessName })
-if ($running.Count -gt 0) {
-    Write-Err "game-start: the game is already running (PID $($running[0].Id)). Not starting a second instance."
-    exit 1
-}
-
 if (-not (Test-Path -LiteralPath $GameDir -PathType Container)) { Write-Err "game-start: game folder not found: $GameDir"; exit 1 }
 $exePath = Join-Path $GameDir $ExeName
 if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { Write-Err "game-start: game exe '$ExeName' not found in $GameDir (use -ExeName if it is named differently)."; exit 1 }
 $exe = Get-Item -LiteralPath $exePath
+$running = @(Get-Process | Where-Object { $_.ProcessName -like $ProcessName })
+$here = @(); $elsewhere = @()
+foreach ($r in $running) {
+    $rp = $null
+    try { $rp = $r.Path } catch { }
+    if (-not $rp) {
+        $gone = $false
+        try { $r.Refresh(); $gone = $r.HasExited } catch { $gone = $true }   # a process that is exiting has no path
+        if ($gone) { continue }
+        Write-Err "game-start: cannot read the path of the running game process PID $($r.Id) (elevated?). Not starting."
+        exit 1
+    }
+    if ($rp -eq $exe.FullName) { $here += $r } else { $elsewhere += $r }
+}
+if ($here.Count -gt 0) {
+    Write-Err "game-start: the game is already running from this folder (PID $($here[0].Id)). Not starting a second instance."
+    exit 1
+}
+foreach ($r in $elsewhere) { Write-Output "note: another game is running from a different folder (PID $($r.Id)): $($r.Path)" }
+
+# An instance (game-instance.ps1) is checked against the manifest of its source folder.
+$manifestDir = $GameDir
+$instanceFile = Join-Path $GameDir 'instance.json'
+if (Test-Path -LiteralPath $instanceFile -PathType Leaf) {
+    try { $instance = Get-Content -LiteralPath $instanceFile -Raw | ConvertFrom-Json } catch {
+        Write-Err "game-start: instance.json is unreadable: $($_.Exception.Message)"; exit 1
+    }
+    if (-not $instance.source) { Write-Err 'game-start: instance.json has no source folder.'; exit 1 }
+    $manifestDir = [string]$instance.source
+    Write-Output "instance '$($instance.name)' (product '$($instance.product)'), source: $manifestDir"
+    if (-not $PSBoundParameters.ContainsKey('SteamAppsDir')) {
+        $SteamAppsDir = Get-DefaultSteamAppsDir $manifestDir
+        if (-not $SteamAppsDir) { Write-Err "game-start: cannot derive the steamapps folder from the instance source '$manifestDir'; use -SteamAppsDir."; exit 2 }
+    }
+}
 
 $appIdFile = Join-Path $GameDir 'steam_appid.txt'
 $appIdOk = $false
@@ -246,7 +284,7 @@ try { $acfText = Get-Content -LiteralPath $acfPath -Raw } catch {
     Write-Err "game-start: manifest unreadable: $acfPath ($($_.Exception.Message))"; exit 1
 }
 $acf = ConvertFrom-AcfTopLevel $acfText
-$problems = Get-AcfProblems $acf $AppId $ExpectedBuild (Split-Path -Leaf $GameDir)
+$problems = Get-AcfProblems $acf $AppId $ExpectedBuild (Split-Path -Leaf $manifestDir)
 if ($problems.Count -gt 0) {
     foreach ($m in $problems) { Write-Err "game-start: $m" }
     exit 1
@@ -270,7 +308,10 @@ if (Test-Path -LiteralPath $log -PathType Leaf) {
 }
 $startTime = Get-Date
 try {
-    $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $GameDir -PassThru
+    $argList = @($GameArgs)
+    if ($Windowed) { $argList += @('-screen-fullscreen', '0', '-screen-width', "$Width", '-screen-height', "$Height") }
+    if ($argList.Count -gt 0) { $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $GameDir -ArgumentList $argList -PassThru }
+    else { $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $GameDir -PassThru }
 } catch {
     Write-Err "game-start: could not start the game: $($_.Exception.Message)"
     exit 1

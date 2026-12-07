@@ -29,7 +29,8 @@ The full method is in [docs/METHOD.md](docs/METHOD.md). Verified in game on 2026
 - [mods/Observer](mods/Observer) - read-only timeline logging mod (BepInEx 5; tests in `mods/Observer.Tests`: `dotnet test -c Release`)
 - [mods/ExampleScenario](mods/ExampleScenario) - example test scenario: automated skirmish via APIShared Automation, disabled by default (tests in `mods/ExampleScenario.Tests`: `dotnet test -c Release`)
 - [tools/analysis](tools/analysis) - offline log analysis (`observer_summary.py`, `compare_runs.py`, `test_results.py`; Python 3, stdlib only; tests: `py -3 -m unittest discover -s tools/analysis/tests`)
-- [tools/win32](tools/win32) - Win32 helpers: `game-start.ps1` (start the exe directly, no Steam, with safety checks), `game-stop.ps1` (graceful close; graceful path not yet verified in game), `game-control.ps1` (mouse/keyboard/screenshots) and `keep-running.ps1` (keep game focused, periodic screenshots); PowerShell 5.1
+- [mods/InstanceWindow](mods/InstanceWindow) - preloader patcher for game instances (window title for UU-ImGUI)
+- [tools/win32](tools/win32) - Win32 helpers: `game-instance.ps1` (isolated game copies so several games run at once), `game-start.ps1` (start the exe directly, no Steam, with safety checks), `game-stop.ps1` (graceful close; graceful path not yet verified in game), `game-control.ps1` (mouse/keyboard/screenshots) and `keep-running.ps1` (keep game focused, periodic screenshots); PowerShell 5.1
 
 ## Requirements
 

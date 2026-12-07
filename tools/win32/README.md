@@ -5,6 +5,7 @@ Stronghold Crusader DE during test runs.
 
 | Script | Purpose |
 |---|---|
+| `game-instance.ps1` | Make an isolated copy of the game (instance) so several games can run at the same time |
 | `game-start.ps1` | Start the game directly from its exe (no Steam), after safety checks |
 | `game-stop.ps1` | End the running game: graceful close first, kill only with `-Force` |
 | `game-control.ps1` | Send mouse/keyboard actions to the game window and take screenshots |
@@ -16,6 +17,36 @@ Stronghold Crusader DE during test runs.
 - `game-control.ps1` and `keep-running.ps1` never start or stop the game.
 - The tools send real input to the real desktop. While an action list runs, do not touch mouse or keyboard.
 - Back up your game folder before testing mods.
+
+## game-instance.ps1
+
+Runs several games at the same time, each in its own copy with its own mods, configs, saves and settings.
+
+```powershell
+.\game-instance.ps1 -Action New -SourceDir "<...>\Stronghold Crusader Definitive Edition" -InstancesRoot F:\SHC_Instances -Name K1 -CopyUserData -WindowPatcher <path>\Testkit.InstanceWindow.dll -DisableConfig 'my.test.*.cfg'
+.\game-instance.ps1 -Action List -InstancesRoot F:\SHC_Instances
+.\game-start.ps1 -GameDir F:\SHC_Instances\K1 -ExpectedBuild 24816905 -Windowed -WaitForLog
+.\game-stop.ps1 -GameDir F:\SHC_Instances\K1
+```
+
+What `New` changes in the copy (the source folder is only read):
+
+| What | Why |
+|---|---|
+| `boot.config`: line `single-instance=` removed | with it Unity refuses every second start ("Another instance is already running") |
+| product name in `<Data>\globalgamemanagers` and `<Data>\app.info` -> `Stronghold Crusader Definitive Edit_<Name>` (same length) | Unity derives the registry key `HKCU\Software\Firefly Studios\<product>` and the folder `AppData\LocalLow\Firefly Studios\<product>` (saves, settings, Script Extender `CustomLords`/`ExtendedLords`) from it, so instances do not share them |
+| `-WindowPatcher`: `BepInEx\patchers\Testkit.InstanceWindow.dll` | the window title follows the product name; UU-ImGUI finds the window only by the original title ([mods/InstanceWindow](../../mods/InstanceWindow)) |
+| `-DisableConfig <patterns>`: `Enabled = false` in matching configs | so a copied test plugin does not start a run on its own |
+| `-CopyUserData`: original registry key and LocalLow folder copied (without `Player*.log`, `Vuplex.WebView`) | the instance starts with the same settings and lords |
+| `instance.json` | name, product, source folder; used by `game-start.ps1` |
+
+`-Name`: 1-8 letters/digits. A copy needs about 9 GB. The tool never overwrites or deletes; an existing target
+folder is refused. Files locked by a running source game (session locks, Harmony cache) are skipped and recreated
+at start. Each running game needs about 3-6 GB of RAM.
+
+Running games side by side: a game without focus pauses unless a mod sets `Application.runInBackground`
+(ExampleScenario does it with `RunInBackground = true`). Tools and scripts that look for the game by process name
+must use the exe path instead, or they will wait for or close the other instances: use `game-stop.ps1 -GameDir`.
 
 ## game-start.ps1
 
@@ -37,6 +68,13 @@ Stronghold Crusader DE during test runs.
 | `-DryRun` | off | run all checks, print what would be started, start nothing |
 | `-ExeName` | `Stronghold Crusader Definitive Edition.exe` | exact exe name in `-GameDir`; the start fails if it is missing |
 | `-ProcessName` | `Stronghold Crusader Definitive Edition` | exact process name (case-insensitive) for the "already running" check |
+| `-Windowed` | off | start in a window: adds `-screen-fullscreen 0 -screen-width <Width> -screen-height <Height>` |
+| `-Width`, `-Height` | 1280, 720 | window size for `-Windowed` |
+| `-GameArgs` | none | further arguments for the game exe |
+
+The "already running" check refuses only a game started from the same folder (same exe path); games running
+from other folders (instances) are listed and allowed. For an instance (a folder with `instance.json`, see
+`game-instance.ps1`) the manifest checks are run against its source folder.
 
 Checks before the start (any failure: exit 1, message on stderr, nothing started): game not already running;
 exe present; `steam_appid.txt` present and containing the AppId; `appmanifest_<AppId>.acf` readable;
@@ -66,7 +104,10 @@ timeout, 2 invalid usage (for example `-GameDir` missing).
 .\game-stop.ps1 -TimeoutSeconds 30 -Force
 ```
 
-Parameters: `-ProcessName` (default `Stronghold Crusader Definitive Edition`, exact), `-TimeoutSeconds` (default 60), `-Force`. The matched process name(s) and PID(s) are listed before anything is closed. If the process cannot be inspected or closed (for example the game runs elevated and PowerShell does not), the tool says so and exits 1.
+With several games running (instances), use `-GameDir <folder>` to end only the game started from that folder.
+Without `-GameDir` and more than one matching process the tool refuses (exit 1); `-All` ends all of them.
+
+Parameters: `-GameDir`, `-All`, `-ProcessName` (default `Stronghold Crusader Definitive Edition`, exact), `-TimeoutSeconds` (default 60), `-Force`. The matched process name(s) and PID(s) are listed before anything is closed. If the process cannot be inspected or closed (for example the game runs elevated and PowerShell does not), the tool says so and exits 1.
 
 No game process: message, exit 0. Otherwise `CloseMainWindow()` is called (the same as the window's close
 button) and the tool waits for the exit: exit 0 when the game ended; without `-Force` and still running: exit 1

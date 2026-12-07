@@ -9,6 +9,8 @@
 //   4. Step "run-game-time" (mission bound): waits for a fresh PlayState and native tick progress, then for
 //      RunMinutes of GAME time (native map ticks, 40 per second; not wall-clock time).
 //   5. APIShared logs "INGAME_TEST run=... result=PASS|FAIL ..." and optionally quits the game.
+//   With RunInBackground = true (default) the game keeps running while its window has no focus, so several
+//   instances (tools/win32/game-instance.ps1) can run scenarios side by side.
 //
 // SHCDE destroys early plugin components during startup cleanup, so this plugin does not rely on Update or
 // its own MonoBehaviour after Awake: the start is driven by an APIShared before-render registration.
@@ -53,6 +55,8 @@ namespace Testkit.ExampleScenario
         private static int _runMinutes;
         private static bool _quitWhenDone;
         private static bool _spectator;
+        private static bool _runInBackground;
+        private static IUiFrameWorkRegistration _background;
         private static MethodInfo _spectatorStart; // StartSkirmish(..., bool spectator), null if this APIShared lacks it
 
         private void Awake()
@@ -77,6 +81,9 @@ namespace Testkit.ExampleScenario
             var spectator = Config.Bind("Scenario", "Spectator", false,
                 "Start the skirmish in spectator mode (no human player; the AI lords play each other). " +
                 "Needs an APIShared build with spectator support, see the README.");
+            var background = Config.Bind("Scenario", "RunInBackground", true,
+                "Keep the game running while its window has no focus (the game pauses otherwise). " +
+                "Needed when several game instances run scenarios at the same time.");
 
             if (!enabled.Value)
             {
@@ -113,6 +120,7 @@ namespace Testkit.ExampleScenario
             _peaceTime = peace.Value < 0 ? (int?)null : peace.Value;
             _runMinutes = run.Value;
             _quitWhenDone = quit.Value;
+            _runInBackground = background.Value;
 
             Api.WhenReady(OnApiReady); // may run on any thread: only register the Unity-thread starter here
         }
@@ -132,6 +140,14 @@ namespace Testkit.ExampleScenario
                 }
                 _startClock = Stopwatch.StartNew();
                 _starter.SetContinuous(true); // retry every frame until Automation accepts the run
+                if (_runInBackground)
+                {
+                    // the game may reset the flag while loading a map, so set it again every frame
+                    if (api.Ui.TryRegisterBeforeRender("scenario-background", KeepRunningInBackground, out _background, out string why))
+                        _background.SetContinuous(true);
+                    else
+                        _log.LogWarning(Prefix + "RunInBackground not available: " + why);
+                }
             }
             catch (Exception e)
             {
@@ -171,6 +187,11 @@ namespace Testkit.ExampleScenario
             {
                 _log.LogWarning(Prefix + "run started, but the follow-up bookkeeping failed: " + e);
             }
+        }
+
+        private static void KeepRunningInBackground()
+        {
+            if (!UnityEngine.Application.runInBackground) UnityEngine.Application.runInBackground = true;
         }
 
         private static IEnumerable<AutomationStep> BuildSteps()

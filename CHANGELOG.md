@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+Added:
+
+- Several games at the same time: `tools/win32/game-instance.ps1` makes isolated copies of the game (instances). Each copy has `single-instance=` removed from `boot.config` (Unity refuses a second start otherwise) and its own product name of the same length (`...Edit_K1`), so its registry key and `AppData\LocalLow` folder (saves, settings, Script Extender lords) are separate. `-CopyUserData` copies both from the original; `instance.json` records the source folder.
+- `mods/InstanceWindow`: BepInEx preloader patcher for instances. UU-ImGUI (Script Extender) finds the game window only by its original title; the patcher sets the instance's window title back so the ImGui overlay and its D3D11 hooks work.
+- ExampleScenario: `RunInBackground` (default `true`) keeps the game running without focus, so instances can run scenarios side by side.
+- `game-start.ps1`: the "already running" check only refuses a game started from the same folder; instances are checked against their source folder's Steam manifest; `-Windowed`/`-Width`/`-Height` and `-GameArgs`.
+- `game-stop.ps1`: `-GameDir` ends only the game started from that folder; with several games running and no `-GameDir` it refuses unless `-All` is given.
+
+Verified:
+
+- In game on 2026-12-07 (build 24816905, Script Extender 2.14.1, local APIShared build): the original game plus two instances ran at the same time; both instances ran the ExampleScenario in spectator mode in parallel (3 min game time each, PASS, separate Observer files), quit by themselves, and the original game kept running. `game-stop.ps1 -GameDir` ended one instance while the others kept running, and refused without `-GameDir` while three games ran. ImGui found the window in each instance (`GAME WINDOW HWND` non-zero).
+
 ## 0.1.0 - 2026-11-29
 
 Added:
