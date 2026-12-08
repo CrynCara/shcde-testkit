@@ -36,7 +36,7 @@ namespace Testkit.ExampleScenario
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "xcara.testkit.examplescenario";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
         private const string Prefix = "TESTKIT scenario: ";
         private const int TicksPerSecond = 40;  // same value the Observer uses for its clock
         private const double BriefingGraceSeconds = 10; // how long to wait for the briefing screen to show up

@@ -3,7 +3,7 @@
   "Author": "xCara",
   "Name": "Testkit Example Scenario",
   "Description": "Example test scenario: starts a local skirmish with configured AI lords through APIShared Automation, runs it for N minutes of game time, reports an INGAME_TEST result and can quit the game. Disabled by default.",
-  "Version": "0.1.0",
+  "Version": "0.2.0",
   "SupportedGameVersions": [ "2.8.0.2" ],
   "Manifest": 1,
   "NetworkMode": 1,
