@@ -18,6 +18,8 @@
 
   Instances (a folder with instance.json, made by game-instance.ps1) are copies: the Steam manifest checks are
   run against the instance's source folder instead, and the copy itself must still contain steam_appid.txt.
+  If the folder that holds the instances contains instance-check.ps1, it is called with -Name <folder name>
+  first (for example to enforce a booking list); any exit code other than 0 refuses the start.
 
   Then the exe is started with Start-Process (working directory = -GameDir, arguments from -GameArgs; -Windowed
   adds "-screen-fullscreen 0 -screen-width <Width> -screen-height <Height>") and the PID is printed.
@@ -256,6 +258,11 @@ if (Test-Path -LiteralPath $instanceFile -PathType Leaf) {
     if (-not $instance.source) { Write-Err 'game-start: instance.json has no source folder.'; exit 1 }
     $manifestDir = [string]$instance.source
     Write-Output "instance '$($instance.name)' (product '$($instance.product)'), source: $manifestDir"
+    $instanceCheck = Join-Path (Split-Path -Parent $GameDir) 'instance-check.ps1'
+    if (Test-Path -LiteralPath $instanceCheck -PathType Leaf) {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $instanceCheck -Name (Split-Path -Leaf $GameDir)
+        if ($LASTEXITCODE -ne 0) { Write-Err "game-start: refused by $instanceCheck (exit code $LASTEXITCODE)."; exit 1 }
+    }
     if (-not $PSBoundParameters.ContainsKey('SteamAppsDir')) {
         $SteamAppsDir = Get-DefaultSteamAppsDir $manifestDir
         if (-not $SteamAppsDir) { Write-Err "game-start: cannot derive the steamapps folder from the instance source '$manifestDir'; use -SteamAppsDir."; exit 2 }

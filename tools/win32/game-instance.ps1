@@ -132,6 +132,14 @@ $target = Join-Path $InstancesRoot $Name
 $dataName = "$Product`_Data"
 if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $dataName))) { Write-Err "game-instance: '$dataName' not found in $SourceDir."; exit 1 }
 if (Test-Path -LiteralPath (Join-Path $SourceDir 'instance.json')) { Write-Err 'game-instance: the source is itself an instance; use the original game folder.'; exit 1 }
+$limitFile = Join-Path $InstancesRoot 'instances-limit.txt'   # optional: a number, the most instances allowed here
+if (Test-Path -LiteralPath $limitFile -PathType Leaf) {
+    $limit = 0
+    if ([int]::TryParse(([string](Get-Content -LiteralPath $limitFile -TotalCount 1)).Trim(), [ref]$limit)) {
+        $have = @(Get-ChildItem -LiteralPath $InstancesRoot -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'instance.json') }).Count
+        if ($have -ge $limit) { Write-Err "game-instance: $have of at most $limit instances exist in $InstancesRoot ($limitFile). Use a free one."; exit 1 }
+    }
+}
 if (Test-Path -LiteralPath $target) { Write-Err "game-instance: $target already exists. This tool never overwrites or deletes; pick another name or remove it yourself."; exit 1 }
 if ($WindowPatcher -and -not (Test-Path -LiteralPath $WindowPatcher -PathType Leaf)) { Write-Err "game-instance: -WindowPatcher not found: $WindowPatcher"; exit 1 }
 
