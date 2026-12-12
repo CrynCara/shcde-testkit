@@ -48,6 +48,7 @@ Section `[Scenario]`:
 | `RunInBackground` | `true` | keep the game running while its window has no focus; needed when several instances run scenarios at the same time |
 | `Spectator` | `false` | start the skirmish in spectator mode: no human player, the AI lords play each other. Needs an APIShared with the spectator overload (see Requirements); the overload is called through reflection, so the mod builds against any APIShared. Without it the mod logs one error, `Spectator=true needs an APIShared build with spectator support (StartSkirmish(..., bool spectator))`, and starts nothing |
 | `Mute` | `false` | silence the game in this process while the scenario runs (no setting is changed) |
+| `MenuIdleMinutes` | `0` | close the game when it sits idle in the main menu this many minutes, also when the run never started; input in the game window resets the time. `0` = off; values below 4 count as 4 (the run may wait up to about 3 minutes in the menu) |
 | `Screenshot` | `false` | after the run, centre the camera on the middle of the map and save `BepInEx/testkit/screenshots/scenario-<run>.png` (checks `camera` and `screenshot`) |
 
 An invalid configuration (empty map, unknown lord, bad castle/start/team, custom lords without APIShared 0.85.0)

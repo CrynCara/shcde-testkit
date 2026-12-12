@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Tests for the pure parts of the shared test helpers (result protocol, opponent list). The source files are linked.
+    Tests for the pure parts of the shared test helpers (result protocol, opponent list, menu idle clock). The source files are linked.
     No game installation needed. Run: dotnet test -c Release   (from this folder)
   -->
   <PropertyGroup>
@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\TestHelpers\TestReport.cs" Link="Linked\TestReport.cs" />
     <Compile Include="..\TestHelpers\OpponentSpec.cs" Link="Linked\OpponentSpec.cs" />
+    <Compile Include="..\TestHelpers\MenuIdleClock.cs" Link="Linked\MenuIdleClock.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />

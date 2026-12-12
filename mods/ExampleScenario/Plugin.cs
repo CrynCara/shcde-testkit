@@ -90,6 +90,10 @@ namespace Testkit.ExampleScenario
                 "Needed when several game instances run scenarios at the same time.");
             var mute = Config.Bind("Scenario", "Mute", false,
                 "Silence the game in this process while the scenario runs. Changes no setting.");
+            var menuIdle = Config.Bind("Scenario", "MenuIdleMinutes", 0,
+                new ConfigDescription("Close the game when it sits idle in the main menu this many minutes (also " +
+                    "when the run never started). Input in the game window resets the time. 0 = off; otherwise more " +
+                    "than 4.", new AcceptableValueRange<int>(0, 1440)));
             var screenshot = Config.Bind("Scenario", "Screenshot", false,
                 "After the run, centre the camera on the middle of the map and save a screenshot to BepInEx/testkit/screenshots.");
 
@@ -145,11 +149,13 @@ namespace Testkit.ExampleScenario
                 RunInBackground = background.Value,
                 Mute = mute.Value,
                 GlobalTimeout = TimeSpan.FromMinutes(timeout.Value > 0 ? timeout.Value : _runMinutes * 4 + 15),
+                MenuIdleLimit = TimeSpan.FromMinutes(menuIdle.Value > 0 ? Math.Max(menuIdle.Value, 4) : 0),
                 Checks = checks,
             }, BuildSteps);
             _scenario.Info("prepared: map=" + _map + " opponents=" + string.Join(",", _opponents) +
                            " peace=" + (_peaceTime?.ToString() ?? "default") + " run=" + _runMinutes + "min quit=" + quit.Value +
-                           " spectator=" + _spectator + " screenshot=" + _screenshot);
+                           " spectator=" + _spectator + " screenshot=" + _screenshot +
+                           " menuIdle=" + (menuIdle.Value > 0 ? Math.Max(menuIdle.Value, 4) + "min" : "off"));
         }
 
         private static IEnumerable<AutomationStep> BuildSteps(Scenario scenario)

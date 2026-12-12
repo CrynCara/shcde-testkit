@@ -7,7 +7,9 @@
 //   4. watchdog: after GlobalTimeout (wall clock) the run is cancelled, so a hanging step cannot block forever;
 //   5. every frame: Application.runInBackground (optional; the game resets it while loading a map) and AudioMute
 //      (optional);
-//   6. on completion: TestReport.Summarize (checks that never reported count as FAIL), then your callback.
+//   6. on completion: TestReport.Summarize (checks that never reported count as FAIL), then your callback;
+//      with QuitWhenDone the game also quits when the run could not be started at all;
+//   7. optional MenuWatchdog (MenuIdleLimit): closes the game when it sits idle in the main menu.
 //
 // The start does not use Update of a plugin MonoBehaviour: Script Extender destroys early plugin components
 // during startup, so only the APIShared before-render registration is reliable.
@@ -19,7 +21,6 @@ using APIShared;
 using APIShared.Automation;
 using APIShared.Presentation;
 using BepInEx.Logging;
-using CrusaderDE;
 
 namespace Testkit.Harness
 {
@@ -39,6 +40,12 @@ namespace Testkit.Harness
         public bool RunInBackground { get; set; } = true;
         /// <summary>Silence the game in this process (see AudioMute).</summary>
         public bool Mute { get; set; }
+        /// <summary>
+        /// Close the game when it sits idle in the main menu this long (MenuWatchdog), for example after the run
+        /// went back to the menu without quitting. Zero (default) disables it. Must be longer than MenuDelay plus
+        /// StartBudget. Input in the game window resets the idle time.
+        /// </summary>
+        public TimeSpan MenuIdleLimit { get; set; } = TimeSpan.Zero;
         /// <summary>Names of the checks this test reports, in order. Unreported checks count as FAIL.</summary>
         public IEnumerable<string> Checks { get; set; } = Enumerable.Empty<string>();
     }
@@ -97,6 +104,13 @@ namespace Testkit.Harness
 
             var scenario = new Scenario(api, log, options, steps, completed);
             if (options.Mute) AudioMute.Log = text => log.LogInfo(scenario.Prefix + text);
+            if (options.MenuIdleLimit > TimeSpan.Zero)
+            {
+                if (options.MenuIdleLimit <= options.MenuDelay + options.StartBudget)
+                    throw new ArgumentException("ScenarioOptions.MenuIdleLimit must be longer than MenuDelay plus StartBudget.", nameof(options));
+                MenuWatchdog.Log = text => log.LogInfo(scenario.Prefix + text);
+                MenuWatchdog.Start(options.MenuIdleLimit, TimeSpan.FromMinutes(2), resetOnInput: true);
+            }
             api.WhenReady(scenario.OnApiReady); // may run on any thread: only register the frame callback here
             return scenario;
         }
@@ -124,6 +138,7 @@ namespace Testkit.Harness
         {
             if (_options.RunInBackground && !UnityEngine.Application.runInBackground) UnityEngine.Application.runInBackground = true;
             if (_options.Mute) AudioMute.Tick();
+            MenuWatchdog.Observe();
             if (Finished) return;
             if (Run == null) TryStart();
             else Watch();
@@ -154,6 +169,11 @@ namespace Testkit.Harness
                 Finished = true;
                 Error("the Automation run could not be started within " + (int)_options.StartBudget.TotalSeconds + " s: " + e);
                 Report.Summarize(false, "not started");
+                if (_options.QuitWhenDone)
+                {
+                    Info("quitting the game (QuitWhenDone).");
+                    UnityEngine.Application.Quit();
+                }
             }
             finally { _starting = false; }
         }
@@ -185,23 +205,10 @@ namespace Testkit.Harness
         }
 
         /// <summary>True when the main menu is on screen (front-end scene, menu visible, no intro video).</summary>
-        public static bool MainMenuShown()
-        {
-            try
-            {
-                if (!MainViewModel.viewModelLoaded || FatControler.currentScene != global::Enums.SceneIDS.FrontEnd) return false;
-                var view = MainViewModel.Instance;
-                return view != null && view.Show_Frontend_MainMenu && !view.Show_IntroSequence;
-            }
-            catch (Exception) { return false; }
-        }
+        public static bool MainMenuShown() => GameScreens.MainMenuShown();
 
         /// <summary>True while the briefing screen after a mission start is shown.</summary>
-        public static bool BriefingShown()
-        {
-            try { return MainViewModel.Instance != null && MainViewModel.Instance.Show_HUD_Briefing; }
-            catch (Exception) { return false; }
-        }
+        public static bool BriefingShown() => GameScreens.BriefingShown();
 
         private static string FirstLine(string text)
         {

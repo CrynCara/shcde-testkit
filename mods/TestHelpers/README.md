@@ -6,10 +6,11 @@ It is a plain library (`Testkit.Harness.dll`), not a plugin. The [ExampleScenari
 
 | piece | type | what it does |
 |---|---|---|
-| Run frame | `Scenario`, `ScenarioOptions` | waits for APIShared and the main menu, short pause, `Automation.Start` (retried while APIShared is not ready), watchdog with a global wall-clock limit that cancels the run, `Application.runInBackground`, optional mute, summary at the end |
+| Run frame | `Scenario`, `ScenarioOptions` | waits for APIShared and the main menu, short pause, `Automation.Start` (retried while APIShared is not ready), watchdog with a global wall-clock limit that cancels the run, `Application.runInBackground`, optional mute, summary at the end; with `QuitWhenDone` the game also quits when the run never started; optional `MenuIdleLimit` |
 | Result protocol | `TestReport` | `Report(check, ok, detail)` writes `INGAME_TEST run=<id> result=PASS\|FAIL step=<check> detail=...`; `Summarize` reports checks that never ran as FAIL and writes one `step=summary` line |
 | Simulation access | `Simulation.Run` | `AutomationRun.InSimulation`, retried each frame while it reports "Simulation is busy" |
 | Mute | `AudioMute` | silences the game inside the process: audio listener, audio sources, video sound. Also available as the stand-alone plugin [Mute](../Mute) |
+| Menu watchdog | `MenuWatchdog`, `MenuIdleClock`, `GameScreens` | closes a game that sits idle in the main menu (for example after a run that went back to the menu); input in the game window resets the idle time; works on a background thread, so a paused game is closed too. Also available as the stand-alone plugin [MenuWatchdog](../MenuWatchdog) |
 | Opponent list | `OpponentSpec`, `SkirmishSlots` | parses `Rat, Snake/3, custom:Name/2#0#1` and builds APIShared `SkirmishAiSlot`s |
 | Camera | `CameraFocus` | centres the camera on a game tile with a feedback loop; detects the map-edge limit (`Clamped`); `MapCentreTile` gives the map centre; the player's camera movement stays locked until `ReleaseCamera()` |
 | Screenshot | `Screenshots.Capture` | `AutomationRun.TryCaptureScreenshot` and waits until the PNG is written |
@@ -110,6 +111,9 @@ result as one run, and a failed check fails the run even when the Automation ste
 - Game tile coordinates are not `0..map size`: on a 400 map the centre is about (399, 399). Use
   `CameraFocus.MapCentreTile`, or positions read from the game (units, buildings).
 - `AudioMute` changes only runtime values (no game setting, nothing saved).
+- `MenuIdleLimit` must be longer than `MenuDelay` plus `StartBudget` (otherwise `Launch` throws); the watchdog ends
+  the process if the game is still running 2 minutes after the close. Only one watchdog runs per process: the first
+  `MenuWatchdog.Start` wins.
 
 ## Build and tests
 
