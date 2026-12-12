@@ -78,6 +78,7 @@ Rules:
    and for every booked instance whose game is not running yet. If there is not enough, wait (exit 4) - do not lower the limits to force it.
 5. **No new copies** when none is free (exit 3); combine with `instances-limit.txt` (see `game-instance.ps1`).
 6. **Stop only by exe path** (`game-stop.ps1 -GameDir`), never by process name: that would close everyone's games.
+   With `instance-check.ps1` in place, `game-stop.ps1` also refuses to end a game in an instance that is not booked by you.
 
 Make `game-start.ps1` enforce the list: put `instance-check.ps1` into the instances folder.
 
@@ -148,6 +149,9 @@ timeout, 2 invalid usage (for example `-GameDir` missing).
 ```
 
 With several games running (instances), use `-GameDir <folder>` to end only the game started from that folder.
+If the folder that holds the instances contains `instance-check.ps1` (see `game-booking.ps1`), it is asked before a game from an
+instance is ended; any exit code other than 0 refuses (exit 1, nothing closed). `-NoInstanceCheck` skips this - only for a game
+that is certainly yours or orphaned.
 Without `-GameDir` and more than one matching process the tool refuses (exit 1); `-All` ends all of them.
 
 Parameters: `-GameDir`, `-All`, `-ProcessName` (default `Stronghold Crusader Definitive Edition`, exact), `-TimeoutSeconds` (default 60), `-Force`. The matched process name(s) and PID(s) are listed before anything is closed. If the process cannot be inspected or closed (for example the game runs elevated and PowerShell does not), the tool says so and exits 1.

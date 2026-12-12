@@ -7,6 +7,12 @@
   game-instance.ps1). Without -GameDir and more than one matching process the tool refuses (exit 1) unless
   -All is given, so ending one test run never closes other games by accident.
 
+  Instances (a folder with instance.json, made by game-instance.ps1): if the folder that holds the instances
+  contains instance-check.ps1, it is called with -Name <folder name> before a game from that instance is ended
+  (the same check game-start.ps1 runs, for example a booking list). Any exit code other than 0 refuses to end
+  that game (exit 1), so one tester cannot close a game in an instance that someone else has booked.
+  -NoInstanceCheck skips this; use it only for a game that is certainly yours or orphaned.
+
   Finds the game process by its exact name (default 'Stronghold Crusader Definitive Edition', case-insensitive;
   wildcards only when you pass them in -ProcessName), lists the matched process name(s) and PID(s), calls
   CloseMainWindow() (the same as the window's close button) and waits up to -TimeoutSeconds for the process to
@@ -33,7 +39,8 @@ param(
     [int]$TimeoutSeconds = 60,
     [switch]$Force,
     [string]$GameDir,
-    [switch]$All
+    [switch]$All,
+    [switch]$NoInstanceCheck
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,6 +74,27 @@ if ($procs.Count -eq 0) {
 if ($procs.Count -gt 1 -and -not $GameDir -and -not $All) {
     Write-Err ("game-stop: $($procs.Count) game processes are running (" + (($procs | ForEach-Object { "PID $($_.Id)" }) -join ', ') + "). Use -GameDir to end one of them, or -All to end all.")
     exit 1
+}
+
+# Booking check: a game that runs from an instance may only be ended by whoever the instance check accepts.
+if (-not $NoInstanceCheck) {
+    $seen = @{}
+    foreach ($p in $procs) {
+        $pp = $null
+        try { $pp = $p.Path } catch { }
+        if (-not $pp) { continue }
+        $inst = Split-Path -Parent $pp
+        if ($seen.ContainsKey($inst)) { continue }
+        $seen[$inst] = $true
+        if (-not (Test-Path -LiteralPath (Join-Path $inst 'instance.json') -PathType Leaf)) { continue }
+        $check = Join-Path (Split-Path -Parent $inst) 'instance-check.ps1'
+        if (-not (Test-Path -LiteralPath $check -PathType Leaf)) { continue }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $check -Name (Split-Path -Leaf $inst)
+        if ($LASTEXITCODE -ne 0) {
+            Write-Err "game-stop: refused by $check (exit code $LASTEXITCODE): the game in '$inst' is not yours to end. Nothing was closed."
+            exit 1
+        }
+    }
 }
 
 Write-Output ('matched: ' + (($procs | ForEach-Object { "'$($_.ProcessName)' (PID $($_.Id))" }) -join ', '))
