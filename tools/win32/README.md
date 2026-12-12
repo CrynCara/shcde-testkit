@@ -6,6 +6,7 @@ Stronghold Crusader DE during test runs.
 | Script | Purpose |
 |---|---|
 | `game-instance.ps1` | Make an isolated copy of the game (instance) so several games can run at the same time |
+| `game-booking.ps1` | Booking list for the instances: who uses which one; unused bookings free themselves after 10 minutes |
 | `game-start.ps1` | Start the game directly from its exe (no Steam), after safety checks |
 | `game-stop.ps1` | End the running game: graceful close first, kill only with `-Force` |
 | `game-control.ps1` | Send mouse/keyboard actions to the game window and take screenshots |
@@ -47,6 +48,48 @@ at start. Each running game needs about 3-6 GB of RAM.
 Running games side by side: a game without focus pauses unless a mod sets `Application.runInBackground`
 (ExampleScenario does it with `RunInBackground = true`). Tools and scripts that look for the game by process name
 must use the exe path instead, or they will wait for or close the other instances: use `game-stop.ps1 -GameDir`.
+
+## game-booking.ps1
+
+A booking list for a fixed set of instances shared by several testers (people, scripts or agent sessions).
+Without it, parallel testers start games in the same copy, overwrite each other's test plugins, or make ever more copies.
+
+```powershell
+.\game-booking.ps1 -InstancesRoot F:\SHC_Instances -Action Take -Owner "AI attack test" -Purpose "rusher"
+.\game-start.ps1 -GameDir F:\SHC_Instances\K1 -ExpectedBuild 24816905 -Windowed -WaitForLog
+.\game-stop.ps1 -GameDir F:\SHC_Instances\K1
+.\game-booking.ps1 -InstancesRoot F:\SHC_Instances -Action Release -Owner "AI attack test"
+.\game-booking.ps1 -InstancesRoot F:\SHC_Instances -Action List
+```
+
+Rules:
+
+1. **Take before the first start, release when done.** `-Action Take` books a free instance (`-Count`, or a fixed one with `-Name`).
+   Instances the same owner had last are preferred. `BOOKINGS.txt` in the instances folder always shows the current state.
+2. **10-minute rule:** a booking whose game is not running and that was not used for 10 minutes (`-ExpireMinutes`)
+   counts as free again. So forgotten bookings free themselves. Every `game-start.ps1` (through `instance-check.ps1`,
+   see below) renews the booking; before a longer pause on purpose, call `-Action Check -Name <instance>` again.
+   While its game runs, a booking never expires.
+3. **Fresh copy for a new owner:** when you take an instance that someone else used last, it is first mirrored from
+   its source folder (`BepInEx\plugins`, `config`, `patchers`, `core`; Script Extender `CustomLords`/`ExtendedLords`),
+   so no leftovers of the previous test act on yours. Copy your own test plugins in again after taking it.
+   `-DisableConfig 'my.test.*.cfg'` switches test automation configs to `Enabled = false`; `-ExcludePattern` protects files and folders.
+4. **Memory check:** `Take` needs `-MinFreeGB` (8) free, plus `-ReserveGB` (5) for every further instance taken now
+   and for every booked instance whose game is not running yet. If there is not enough, wait (exit 4) - do not lower the limits to force it.
+5. **No new copies** when none is free (exit 3); combine with `instances-limit.txt` (see `game-instance.ps1`).
+6. **Stop only by exe path** (`game-stop.ps1 -GameDir`), never by process name: that would close everyone's games.
+
+Make `game-start.ps1` enforce the list: put `instance-check.ps1` into the instances folder.
+
+```powershell
+param([string]$Name)
+& "<path to>\game-booking.ps1" -InstancesRoot $PSScriptRoot -Action Check -Name $Name
+exit $LASTEXITCODE
+```
+
+Owner: `-Owner` is the display name; `-Session` (default: `CLAUDE_CODE_HOST_SESSION_ID` when set) identifies an agent
+session more strictly. Exit codes: 0 ok, 2 wrong call or list locked, 3 not enough free instances, 4 not enough memory,
+5 booked by someone else, 6 not booked, 7 game still running, 8 refresh failed.
 
 ## game-start.ps1
 
