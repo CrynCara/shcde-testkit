@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Tests for the pure parts of the ExampleScenario mod (opponent list parsing). The source file is linked.
+    Tests for the pure parts of the ExampleScenario mod (spectator overload lookup, briefing gate, map label; the opponent list is tested in TestHelpers.Tests). The source files are linked.
     No game installation needed. Run: dotnet test -c Release   (from this folder)
   -->
   <PropertyGroup>
@@ -11,7 +11,6 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\ExampleScenario\OpponentList.cs" Link="Linked\OpponentList.cs" />
     <Compile Include="..\ExampleScenario\SpectatorOverload.cs" Link="Linked\SpectatorOverload.cs" />
     <Compile Include="..\ExampleScenario\BriefingGate.cs" Link="Linked\BriefingGate.cs" />
     <Compile Include="..\ExampleScenario\MapLabel.cs" Link="Linked\MapLabel.cs" />

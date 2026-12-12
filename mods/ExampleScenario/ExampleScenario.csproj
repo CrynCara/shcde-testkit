@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    ExampleScenario mod (BepInEx 5, Mono, net481). References the installed game, Script Extender and APIShared.
+    ExampleScenario mod (BepInEx 5, Mono, net481). References the installed game, Script Extender, APIShared
+    and the shared test helpers (mods/TestHelpers, built automatically).
     Build: dotnet build -c Release   (output: build/ExampleScenario/bin/Release/net481, see Directory.Build.props)
     Set GameDir if your game is installed elsewhere: dotnet build -c Release -p:GameDir="D:\Games\SHC DE"
   -->
@@ -11,7 +12,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Stronghold Crusader Definitive Edition</GameDir>
     <Plugins>$(GameDir)\BepInEx\plugins</Plugins>
     <ExtenderDir>$(Plugins)\000shcdese</ExtenderDir>
@@ -28,6 +29,10 @@
     <Reference Include="Assembly-CSharp"><HintPath>$(Managed)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine"><HintPath>$(Managed)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(Managed)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared test helpers; Testkit.Harness.dll is copied next to the plugin DLL and must be installed with it. -->
+    <ProjectReference Include="..\TestHelpers\TestHelpers.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="info.json" CopyToOutputDirectory="PreserveNewest" />
