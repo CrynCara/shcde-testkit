@@ -25,6 +25,12 @@
   adds "-screen-fullscreen 0 -screen-width <Width> -screen-height <Height>") and the PID is printed.
   This tool never calls steam.exe and never uses steam:// URLs.
 
+  With -IsolateSettings (instances only) the game gets its own APIShared personal settings: the environment
+  variable SHCDE_APISHARED_SETTINGS_ROOT is set to <instance>\_profile\APIShared for the started process, so
+  settings.msgpack and Presets of every mod GUID live there instead of Documents\SHCDE\APIShared, which is shared by
+  all copies of one Windows user. Needs an APIShared build that reads the variable; older builds ignore it. The
+  folder is kept between starts. Without the switch the start is unchanged (the variable is passed on as inherited).
+
   With -WaitForLog it waits until BepInEx\LogOutput.log contains a match for the regex -ReadyPattern in content
   written after the launch: the log's length and first bytes are recorded before the start, and only a
   truncated/recreated file or content appended after the recorded length counts (the game truncates the log at
@@ -37,6 +43,8 @@
   .\game-start.ps1 -GameDir "D:\Games\Stronghold Crusader Definitive Edition" -ExpectedBuild 24816905 -DryRun
 .EXAMPLE
   .\game-start.ps1 -GameDir "D:\Games\Stronghold Crusader Definitive Edition" -ExpectedBuild 24816905 -WaitForLog
+.EXAMPLE
+  .\game-start.ps1 -GameDir F:\SHC_Instances\K1 -IsolateSettings -WaitForLog
 .EXAMPLE
   .\game-start.ps1 -SelfTest
 #>
@@ -55,6 +63,7 @@ param(
     [switch]$Windowed,
     [int]$Width = 1280,
     [int]$Height = 720,
+    [switch]$IsolateSettings,
     [switch]$SelfTest
 )
 
@@ -112,6 +121,10 @@ function Get-AcfProblems($Acf, [string]$AppId, [string]$ExpectedBuild, [string]$
     }
     return , $p
 }
+
+# APIShared personal settings folder of an instance (-IsolateSettings).
+$SettingsRootVariable = 'SHCDE_APISHARED_SETTINGS_ROOT'
+function Get-InstanceSettingsRoot([string]$GameDir) { return (Join-Path (Join-Path $GameDir '_profile') 'APIShared') }
 
 # Returns $true when the string is a valid regular expression.
 function Test-Regex([string]$Pattern) {
@@ -189,6 +202,7 @@ if ($SelfTest) {
     Check 'steamapps dir: bare drive (C:) -> null' ($null -eq (Get-DefaultSteamAppsDir 'C:'))
     Check 'steamapps dir: too shallow -> null' ($null -eq (Get-DefaultSteamAppsDir 'C:\Game'))
     # regex validation
+    Check 'settings root: below the instance' ((Get-InstanceSettingsRoot 'F:\SHC_Instances\K3') -eq 'F:\SHC_Instances\K3\_profile\APIShared')
     Check 'regex: valid' (Test-Regex 'Chainloader startup complete')
     Check 'regex: invalid rejected' (-not (Test-Regex 'abc(['))
     # new log text
@@ -251,7 +265,13 @@ foreach ($r in $elsewhere) { Write-Output "note: another game is running from a 
 # An instance (game-instance.ps1) is checked against the manifest of its source folder.
 $manifestDir = $GameDir
 $instanceFile = Join-Path $GameDir 'instance.json'
-if (Test-Path -LiteralPath $instanceFile -PathType Leaf) {
+$isInstance = Test-Path -LiteralPath $instanceFile -PathType Leaf
+# Only copies get their own settings folder: the original game folder is never written to.
+if ($IsolateSettings -and -not $isInstance) {
+    Write-Err "game-start: -IsolateSettings needs an instance (a folder with instance.json from game-instance.ps1): $GameDir"
+    exit 1
+}
+if ($isInstance) {
     try { $instance = Get-Content -LiteralPath $instanceFile -Raw | ConvertFrom-Json } catch {
         Write-Err "game-start: instance.json is unreadable: $($_.Exception.Message)"; exit 1
     }
@@ -298,6 +318,11 @@ if ($problems.Count -gt 0) {
 }
 
 Write-Output ("checks passed: build {0}, StateFlags 4, no update queued, steam_appid.txt ok" -f $acf['buildid'])
+$settingsRoot = $null
+if ($IsolateSettings) {
+    $settingsRoot = Get-InstanceSettingsRoot $GameDir
+    Write-Output "settings: APIShared personal settings in $settingsRoot ($SettingsRootVariable)"
+}
 if ($DryRun) {
     Write-Output ("dry run: would start '{0}' with working directory '{1}'" -f $exe.FullName, $GameDir)
     exit 0
@@ -314,7 +339,10 @@ if (Test-Path -LiteralPath $log -PathType Leaf) {
     } catch { Write-Err "game-start: cannot read the existing log before the start ($($_.Exception.Message)); not starting."; exit 1 }
 }
 $startTime = Get-Date
+# The game inherits this process's environment. Restore it afterwards in case the script runs in a caller's session.
+$previousRoot = [Environment]::GetEnvironmentVariable($SettingsRootVariable, 'Process')
 try {
+    if ($settingsRoot) { [Environment]::SetEnvironmentVariable($SettingsRootVariable, $settingsRoot, 'Process') }
     $argList = @($GameArgs)
     if ($Windowed) { $argList += @('-screen-fullscreen', '0', '-screen-width', "$Width", '-screen-height', "$Height") }
     if ($argList.Count -gt 0) { $proc = Start-Process -FilePath $exe.FullName -WorkingDirectory $GameDir -ArgumentList $argList -PassThru }
@@ -322,6 +350,8 @@ try {
 } catch {
     Write-Err "game-start: could not start the game: $($_.Exception.Message)"
     exit 1
+} finally {
+    if ($settingsRoot) { [Environment]::SetEnvironmentVariable($SettingsRootVariable, $previousRoot, 'Process') }
 }
 Write-Output "started: PID $($proc.Id) ($($exe.Name))"
 if (-not $WaitForLog) { exit 0 }

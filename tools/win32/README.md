@@ -115,10 +115,24 @@ session more strictly. Exit codes: 0 ok, 2 wrong call or list locked, 3 not enou
 | `-Windowed` | off | start in a window: adds `-screen-fullscreen 0 -screen-width <Width> -screen-height <Height>` |
 | `-Width`, `-Height` | 1280, 720 | window size for `-Windowed` |
 | `-GameArgs` | none | further arguments for the game exe |
+| `-IsolateSettings` | off | instances only: own APIShared personal settings in `<instance>\_profile\APIShared` (see below) |
 
 The "already running" check refuses only a game started from the same folder (same exe path); games running
 from other folders (instances) are listed and allowed. For an instance (a folder with `instance.json`, see
 `game-instance.ps1`) the manifest checks are run against its source folder.
+
+**Own mod settings per instance (`-IsolateSettings`).** APIShared keeps personal mod settings
+(`<Mod-GUID>\settings.msgpack`, `Presets`) in `Documents\SHCDE\APIShared`. All instances of one Windows user
+share that folder, so one copy overwrites the settings of another. With `-IsolateSettings` the started game gets
+the environment variable `SHCDE_APISHARED_SETTINGS_ROOT=<instance>\_profile\APIShared`, and APIShared uses that
+folder instead (restart preparations go to `Inst` below it). `Documents\SHCDE\APIShared` stays untouched.
+
+- Opt-in per start. Without the switch nothing changes; a variable set by the caller is passed on as before.
+- Refused (exit 1) for a folder without `instance.json`, so the original game folder is never written to.
+- An isolated instance starts with the mod defaults (or the plugin-local settings that APIShared migrates), not with
+  the values from Documents. The folder stays between starts and is not part of the refresh on `Take`; delete
+  `_profile\APIShared` for clean defaults.
+- Needs an APIShared build that reads the variable; older builds ignore it and keep using Documents.
 
 Checks before the start (any failure: exit 1, message on stderr, nothing started): game not already running;
 exe present; `steam_appid.txt` present and containing the AppId; `appmanifest_<AppId>.acf` readable;
