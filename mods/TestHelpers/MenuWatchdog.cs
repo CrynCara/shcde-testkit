@@ -1,18 +1,23 @@
-// Closes a game that sits idle in the main menu, for example a test copy whose test plugin did not start, or a game
-// that went back to the menu after a run without quitting. Linked into mods/MenuWatchdog as well, so that plugin
-// needs no harness DLL.
+// Closes a test game that is stuck: idle in the main menu, or in a mission whose game time does not advance.
+// Linked into mods/MenuWatchdog as well, so that plugin needs no harness DLL.
 //
-//   Start(...) once, then Observe() every frame on the Unity thread (Update or an APIShared before-render
-//   registration). Observe only records whether the main menu is shown; the decision runs on a background thread,
-//   because a game without window focus may stop calling Update (no runInBackground) and must still be closed.
+//   Start(options) once, then Observe() every frame on the Unity thread (Update or an APIShared before-render
+//   registration). Observe only records what the game shows; the decision runs on a background thread, because a
+//   game without window focus may stop calling Update (no runInBackground) and must still be closed.
 //
-//   - "Main menu" means every front-end screen without a mission (main menu, skirmish lobby, options ...): a run
-//     that failed while setting up a skirmish leaves the game in the lobby.
-//   - Idle time: main menu shown and nobody using the game. With ResetOnInput, keyboard or mouse input while this
-//     game's window is in the foreground resets it, so a person sitting in the menu is never thrown out.
-//   - At Limit: Application.Quit on the next frame; if no frame comes within QuitGrace (game paused in the
+//   - Main menu (MenuLimit): every front-end screen without a mission counts (main menu, skirmish lobby,
+//     options ...): a run that failed while setting up a skirmish leaves the game in the lobby.
+//   - Stalled mission (StallLimit): outside the front end, and no simulation tick for StallGrace. Needs a tick
+//     feed: call UseTickFeed() once a tick callback is registered, then NoteTick() from that callback. Without a
+//     feed this check stays off (no ticks would look like a stall). Loading a map counts towards the limit, and so
+//     do the pause menu and a briefing nobody closes: in a test copy all of these mean "stuck".
+//   - With ResetOnInput, keyboard or mouse input while this game's window is in the foreground resets both times,
+//     so a person using the game is never thrown out.
+//   - At a limit: Application.Quit on the next frame; if no frame comes within QuitGrace (game paused in the
 //     background), the main window gets a close message instead (like game-stop.ps1).
-//   - ForceAfter after that (if greater than zero) the process is ended: the game did not exit.
+//   - ForceAfter after that (if greater than zero) the process is ended: the game did not exit. A separate helper
+//     process started with the quit does this, because a game that hangs while shutting down may stop this thread.
+//   - "Mission" means a mission scene (skirmish, campaign, tutorial); the intro and story videos do not count.
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -20,47 +25,79 @@ using System.Threading;
 
 namespace Testkit.Harness
 {
+    public sealed class WatchdogOptions
+    {
+        /// <summary>Idle time in the main menu before the game is closed; zero or less turns this check off.</summary>
+        public TimeSpan MenuLimit { get; set; } = TimeSpan.FromMinutes(10);
+        /// <summary>Time in a mission without game time before the game is closed; zero or less turns this check off.</summary>
+        public TimeSpan StallLimit { get; set; } = TimeSpan.Zero;
+        /// <summary>Time after the quit before the process is ended; zero or less never ends it.</summary>
+        public TimeSpan ForceAfter { get; set; } = TimeSpan.FromMinutes(2);
+        /// <summary>Keyboard or mouse input in this game's foreground window resets the times.</summary>
+        public bool ResetOnInput { get; set; } = true;
+    }
+
     public static class MenuWatchdog
     {
         /// <summary>Time after the quit request before the window gets a close message when no frame quit the game.</summary>
         public static readonly TimeSpan QuitGrace = TimeSpan.FromSeconds(10);
         /// <summary>Input younger than this counts as "someone uses the game".</summary>
         public static readonly TimeSpan InputWindow = TimeSpan.FromSeconds(2);
+        /// <summary>A mission without a tick for this long counts as stalled (the stall time then starts).</summary>
+        public static readonly TimeSpan StallGrace = TimeSpan.FromSeconds(5);
 
         private static readonly object Gate = new object();
-        private static MenuIdleClock _clock;
-        private static bool _resetOnInput;
+        private static WatchdogOptions _options;
+        private static MenuIdleClock _menuClock, _stallClock;
         private static Thread _thread;
         private static Stopwatch _time;
-        private static volatile bool _inMenu, _quitPending;
-        private static long _lastFrameTicks = -1;
-        private static TimeSpan _quitAt;
-        private static bool _closeSent, _toldIdle;
+        private static volatile bool _inMenu, _inMission, _briefing, _quitPending, _tickFeed;
+        private static volatile string _scene = "unknown";
+        private static long _lastFrameTicks = -1, _lastTickTicks = -1;
+        private static TimeSpan _quitAt, _missionSince;
+        private static bool _quitRequested, _closeSent, _forced, _wasInMission, _toldMenu, _toldStall;
 
         /// <summary>Optional log callback (may be called from a background thread).</summary>
         public static Action<string> Log { get; set; }
 
         public static bool Running => _thread != null;
-        public static TimeSpan Limit => _clock?.Limit ?? TimeSpan.Zero;
 
         /// <summary>Starts the watchdog once; later calls are ignored.</summary>
-        /// <param name="limit">Idle time in the main menu before the game is closed (greater than zero).</param>
-        /// <param name="forceAfter">Time after the quit before the process is ended; zero or less never ends it.</param>
-        /// <param name="resetOnInput">Keyboard or mouse input in this game's foreground window resets the idle time.</param>
-        public static void Start(TimeSpan limit, TimeSpan forceAfter, bool resetOnInput)
+        public static void Start(WatchdogOptions options)
         {
+            options = options ?? new WatchdogOptions();
             lock (Gate)
             {
                 if (_thread != null) return;
-                _clock = new MenuIdleClock(limit, forceAfter);
-                _resetOnInput = resetOnInput;
+                _options = options;
+                if (options.MenuLimit > TimeSpan.Zero) _menuClock = new MenuIdleClock(options.MenuLimit, TimeSpan.Zero);
+                if (options.StallLimit > TimeSpan.Zero) _stallClock = new MenuIdleClock(options.StallLimit, TimeSpan.Zero);
+                if (_menuClock == null && _stallClock == null) return;
                 _time = Stopwatch.StartNew();
                 _thread = new Thread(Loop) { IsBackground = true, Name = "Testkit.MenuWatchdog" };
                 _thread.Start();
             }
-            Tell("started: closes the game after " + Minutes(limit) + " idle in the main menu" +
-                 (resetOnInput ? " (input in the game window resets the time)" : "") +
-                 (forceAfter > TimeSpan.Zero ? "; ends the process " + Seconds(forceAfter) + " later if it is still running." : "."));
+            Tell("started: closes the game after " +
+                 (_menuClock != null ? Minutes(options.MenuLimit) + " idle in the main menu" : "") +
+                 (_menuClock != null && _stallClock != null ? " or " : "") +
+                 (_stallClock != null ? Minutes(options.StallLimit) + " in a mission without game time" : "") +
+                 (options.ResetOnInput ? " (input in the game window resets the time)" : "") +
+                 (options.ForceAfter > TimeSpan.Zero ? "; ends the process " + Seconds(options.ForceAfter) + " later if it is still running." : "."));
+        }
+
+        /// <summary>Turns the stalled-mission check on; call once a tick callback that calls NoteTick is registered.</summary>
+        public static void UseTickFeed()
+        {
+            if (_tickFeed) return;
+            _tickFeed = true;
+            if (_stallClock != null) Tell("simulation ticks available; stalled missions are detected.");
+        }
+
+        /// <summary>Call from a simulation tick callback (any thread). Cheap.</summary>
+        public static void NoteTick()
+        {
+            var time = _time;
+            if (time != null) Interlocked.Exchange(ref _lastTickTicks, time.Elapsed.Ticks);
         }
 
         /// <summary>Call every frame on the Unity thread.</summary>
@@ -68,6 +105,10 @@ namespace Testkit.Harness
         {
             if (_thread == null) return;
             _inMenu = GameScreens.FrontEndShown();
+            bool inMission = GameScreens.MissionScene();
+            if (inMission != _inMission) _scene = GameScreens.SceneName();
+            _inMission = inMission;
+            _briefing = inMission && GameScreens.BriefingShown();
             Interlocked.Exchange(ref _lastFrameTicks, _time.Elapsed.Ticks);
             if (!_quitPending) return;
             _quitPending = false;
@@ -88,34 +129,111 @@ namespace Testkit.Harness
         private static void Check()
         {
             TimeSpan now = _time.Elapsed;
-            bool inMenu = _inMenu;
-            bool userActive = _resetOnInput && UserUsesThisGame();
-            if (!inMenu) _toldIdle = false;
-            switch (_clock.Update(now, inMenu, userActive))
+            if (_quitRequested)
             {
-                case MenuIdleAction.Started:
-                    // Once per stay in the menu; restarts after input are not logged again.
-                    if (_toldIdle) break;
-                    _toldIdle = true;
-                    Tell("main menu idle; closing the game in " + Minutes(_clock.Limit) + " unless it leaves the menu or gets input.");
-                    break;
-                case MenuIdleAction.Quit:
-                    Tell("main menu idle for " + Minutes(_clock.Limit) + "; closing the game.");
-                    _quitAt = now;
-                    _quitPending = true;
-                    break;
-                case MenuIdleAction.Force:
-                    Tell("the game is still running " + Seconds(_clock.ForceAfter) + " after the quit; ending the process.");
-                    Process.GetCurrentProcess().Kill();
-                    break;
+                AfterQuit(now);
+                return;
             }
-            if (!_clock.QuitRequested || _closeSent || now - _quitAt < QuitGrace) return;
-            _closeSent = true;
-            // A frame after the request has called Application.Quit; shutting down a modded game takes a while,
-            // so only a game that rendered no frame (paused in the background) gets the close message.
-            if (Interlocked.Read(ref _lastFrameTicks) >= _quitAt.Ticks) return;
-            Tell("no frame since the quit request (game paused?); sending a close message to the main window.");
-            Process.GetCurrentProcess().CloseMainWindow();
+            bool inMenu = _inMenu, inMission = _inMission;
+            bool userActive = _options.ResetOnInput && UserUsesThisGame();
+
+            if (!inMenu) _toldMenu = false;
+            if (_menuClock != null)
+            {
+                var action = _menuClock.Update(now, inMenu, userActive);
+                if (action == MenuIdleAction.Started && !_toldMenu)
+                {
+                    _toldMenu = true; // once per stay in the menu; restarts after input are not logged again
+                    Tell("main menu idle; closing the game in " + Minutes(_menuClock.Limit) + " unless it leaves the menu or gets input.");
+                }
+                else if (action == MenuIdleAction.Quit)
+                {
+                    RequestQuit(now, "main menu idle for " + Minutes(_menuClock.Limit));
+                    return;
+                }
+            }
+
+            if (inMission && !_wasInMission) _missionSince = now;
+            _wasInMission = inMission;
+            if (_stallClock == null || !_tickFeed) return;
+            long lastTick = Interlocked.Read(ref _lastTickTicks);
+            TimeSpan sinceProgress = now - (lastTick > _missionSince.Ticks ? TimeSpan.FromTicks(lastTick) : _missionSince);
+            bool stalled = inMission && sinceProgress >= StallGrace;
+            if (!stalled) _toldStall = false;
+            var stall = _stallClock.Update(now, stalled, userActive);
+            if (stall == MenuIdleAction.Started && !_toldStall)
+            {
+                _toldStall = true;
+                Tell("no game time for " + Seconds(StallGrace) + " in scene " + _scene + State() + "; closing the game in " +
+                     Minutes(_stallClock.Limit) + " unless game time advances or it gets input.");
+            }
+            else if (stall == MenuIdleAction.Quit)
+                RequestQuit(now, "no game time for " + Minutes(_stallClock.Limit) + " in scene " + _scene + State());
+        }
+
+        private static string State() => (_briefing ? ", briefing shown" : "") +
+            (Interlocked.Read(ref _lastTickTicks) < 0 ? ", no tick seen yet" : "");
+
+        private static void RequestQuit(TimeSpan now, string why)
+        {
+            Tell(why + "; closing the game.");
+            _quitRequested = true;
+            _quitAt = now;
+            _quitPending = true;
+            EndProcessIfStillRunningAfter(_options.ForceAfter);
+        }
+
+        private static int _reaperStarted;
+
+        /// <summary>
+        /// Starts a small hidden helper process that ends this game if it is still running <paramref name="after"/>
+        /// from now. Call right before or after quitting: a modded game can hang while it shuts down, and then its own
+        /// threads (this watchdog too) may stop. The helper checks the process start time, so a new process that got
+        /// the same id is never touched. Only the first call starts a helper; zero or less does nothing.
+        /// </summary>
+        public static void EndProcessIfStillRunningAfter(TimeSpan after)
+        {
+            if (after <= TimeSpan.Zero || Interlocked.Exchange(ref _reaperStarted, 1) == 1) return;
+            try
+            {
+                var self = Process.GetCurrentProcess();
+                int pid = self.Id;
+                long started = self.StartTime.ToFileTimeUtc();
+                int seconds = (int)Math.Ceiling(after.TotalSeconds);
+                string script =
+                    "Wait-Process -Id " + pid + " -Timeout " + seconds + " -ErrorAction SilentlyContinue; " +
+                    "$p = Get-Process -Id " + pid + " -ErrorAction SilentlyContinue; " +
+                    "if ($p -and $p.StartTime.ToFileTimeUtc() -eq " + started + ") { Stop-Process -Id " + pid + " -Force }";
+                var info = new ProcessStartInfo(
+                    System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + script + "\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                Process.Start(info);
+                Tell("a helper process ends the game if it still runs " + Seconds(after) + " after the quit.");
+            }
+            catch (Exception e) { Tell("could not start the helper process (" + e.Message + ")."); }
+        }
+
+        private static void AfterQuit(TimeSpan now)
+        {
+            if (!_closeSent && now - _quitAt >= QuitGrace)
+            {
+                _closeSent = true;
+                // A frame after the request has called Application.Quit; shutting down a modded game takes a while,
+                // so only a game that rendered no frame (paused in the background) gets the close message.
+                if (Interlocked.Read(ref _lastFrameTicks) < _quitAt.Ticks)
+                {
+                    Tell("no frame since the quit request (game paused?); sending a close message to the main window.");
+                    Process.GetCurrentProcess().CloseMainWindow();
+                }
+            }
+            if (_forced || _options.ForceAfter <= TimeSpan.Zero || now - _quitAt < _options.ForceAfter) return;
+            _forced = true;
+            Tell("the game is still running " + Seconds(_options.ForceAfter) + " after the quit; ending the process.");
+            Process.GetCurrentProcess().Kill();
         }
 
         // Keyboard or mouse input in the last InputWindow while a window of this process is in the foreground.
@@ -133,7 +251,7 @@ namespace Testkit.Harness
 
         private static void Tell(string text)
         {
-            try { Log?.Invoke("menu watchdog: " + text); }
+            try { Log?.Invoke("watchdog: " + text); }
             catch (Exception) { /* logging must never stop the watchdog */ }
         }
 

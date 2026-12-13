@@ -8,8 +8,12 @@
 //   5. every frame: Application.runInBackground (optional; the game resets it while loading a map) and AudioMute
 //      (optional);
 //   6. on completion: TestReport.Summarize (checks that never reported count as FAIL), then your callback;
-//      with QuitWhenDone the game also quits when the run could not be started at all;
-//   7. optional MenuWatchdog (MenuIdleLimit): closes the game when it sits idle in the main menu.
+//      with QuitWhenDone the game also quits when the run could not be started at all, and a helper process
+//      ends it if it still runs EndHungQuitAfter later (a modded game can hang while it shuts down);
+//   7. optional MenuWatchdog (MenuIdleLimit, StallLimit): closes the game when it sits idle in the main menu or
+//      its mission stops getting game time;
+//   8. optional CloseLateBriefing: a briefing screen that shows up while the run is active is closed (the
+//      simulation waits for it otherwise).
 //
 // The start does not use Update of a plugin MonoBehaviour: Script Extender destroys early plugin components
 // during startup, so only the APIShared before-render registration is reliable.
@@ -36,6 +40,11 @@ namespace Testkit.Harness
         public TimeSpan GlobalTimeout { get; set; } = TimeSpan.FromMinutes(30);
         /// <summary>Quit the game after the result (pass, fail or cancel).</summary>
         public bool QuitWhenDone { get; set; }
+        /// <summary>
+        /// With QuitWhenDone: end the process if the game is still running this long after the quit (a modded game can
+        /// hang while it shuts down). A separate helper process does this. Zero or less turns it off.
+        /// </summary>
+        public TimeSpan EndHungQuitAfter { get; set; } = TimeSpan.FromMinutes(2);
         /// <summary>Keep the game running without window focus (needed for several game instances side by side).</summary>
         public bool RunInBackground { get; set; } = true;
         /// <summary>Silence the game in this process (see AudioMute).</summary>
@@ -46,12 +55,24 @@ namespace Testkit.Harness
         /// StartBudget. Input in the game window resets the idle time.
         /// </summary>
         public TimeSpan MenuIdleLimit { get; set; } = TimeSpan.Zero;
+        /// <summary>
+        /// Close the game when a mission gets no game time this long (MenuWatchdog), for example when it waits for
+        /// a screen nobody closes. Zero (default) disables it. Input in the game window resets the time.
+        /// </summary>
+        public TimeSpan StallLimit { get; set; } = TimeSpan.Zero;
+        /// <summary>Close a briefing screen that has been shown for LateBriefingDelay while the run is active.</summary>
+        public bool CloseLateBriefing { get; set; }
+        /// <summary>How long a briefing may stay before CloseLateBriefing closes it (your own step may close it first).</summary>
+        public TimeSpan LateBriefingDelay { get; set; } = TimeSpan.FromSeconds(3);
         /// <summary>Names of the checks this test reports, in order. Unreported checks count as FAIL.</summary>
         public IEnumerable<string> Checks { get; set; } = Enumerable.Empty<string>();
     }
 
     public sealed class Scenario
     {
+        /// <summary>Owner GUID for APIShared registrations made by the harness itself.</summary>
+        public const string HarnessGuid = "xcara.testkit.harness";
+
         private readonly ModApiClient _api;
         private readonly ScenarioOptions _options;
         private readonly Func<Scenario, IEnumerable<AutomationStep>> _steps;
@@ -59,6 +80,7 @@ namespace Testkit.Harness
         private IUiFrameWorkRegistration _frame;
         private Stopwatch _menuClock, _runClock;
         private bool _starting, _cancelRequested;
+        private Stopwatch _briefingClock;
 
         private Scenario(ModApiClient api, ManualLogSource log, ScenarioOptions options,
             Func<Scenario, IEnumerable<AutomationStep>> steps, Action<Scenario, AutomationResult> completed)
@@ -104,12 +126,12 @@ namespace Testkit.Harness
 
             var scenario = new Scenario(api, log, options, steps, completed);
             if (options.Mute) AudioMute.Log = text => log.LogInfo(scenario.Prefix + text);
-            if (options.MenuIdleLimit > TimeSpan.Zero)
+            if (options.MenuIdleLimit > TimeSpan.Zero && options.MenuIdleLimit <= options.MenuDelay + options.StartBudget)
+                throw new ArgumentException("ScenarioOptions.MenuIdleLimit must be longer than MenuDelay plus StartBudget.", nameof(options));
+            if (options.MenuIdleLimit > TimeSpan.Zero || options.StallLimit > TimeSpan.Zero)
             {
-                if (options.MenuIdleLimit <= options.MenuDelay + options.StartBudget)
-                    throw new ArgumentException("ScenarioOptions.MenuIdleLimit must be longer than MenuDelay plus StartBudget.", nameof(options));
                 MenuWatchdog.Log = text => log.LogInfo(scenario.Prefix + text);
-                MenuWatchdog.Start(options.MenuIdleLimit, TimeSpan.FromMinutes(2), resetOnInput: true);
+                MenuWatchdog.Start(new WatchdogOptions { MenuLimit = options.MenuIdleLimit, StallLimit = options.StallLimit });
             }
             api.WhenReady(scenario.OnApiReady); // may run on any thread: only register the frame callback here
             return scenario;
@@ -125,6 +147,15 @@ namespace Testkit.Harness
                     return;
                 }
                 _frame.SetContinuous(true);
+                if (_options.StallLimit > TimeSpan.Zero)
+                {
+                    // Simulation thread: only a timestamp is written.
+                    if (APIShared.Simulation.SimulationTickEvents.TryRegister(HarnessGuid, _options.Name + "-watchdog-tick",
+                            _ => MenuWatchdog.NoteTick(), out string tickReason))
+                        MenuWatchdog.UseTickFeed();
+                    else
+                        Warn("simulation ticks unavailable, stalled missions are not detected: " + tickReason);
+                }
                 Info("waiting for the main menu.");
             }
             catch (Exception e)
@@ -140,6 +171,7 @@ namespace Testkit.Harness
             if (_options.Mute) AudioMute.Tick();
             MenuWatchdog.Observe();
             if (Finished) return;
+            if (_options.CloseLateBriefing && Run != null) CloseLateBriefing();
             if (Run == null) TryStart();
             else Watch();
         }
@@ -172,10 +204,20 @@ namespace Testkit.Harness
                 if (_options.QuitWhenDone)
                 {
                     Info("quitting the game (QuitWhenDone).");
+                    GuardQuit();
                     UnityEngine.Application.Quit();
                 }
             }
             finally { _starting = false; }
+        }
+
+        private void CloseLateBriefing()
+        {
+            if (!BriefingShown()) { _briefingClock = null; return; }
+            if (_briefingClock == null) { _briefingClock = Stopwatch.StartNew(); return; }
+            if (_briefingClock.Elapsed < _options.LateBriefingDelay) return;
+            _briefingClock = null;
+            if (GameScreens.TryCloseBriefing()) Info("closed a briefing screen that was still open (CloseLateBriefing).");
         }
 
         private void Watch()
@@ -202,6 +244,15 @@ namespace Testkit.Harness
             catch (Exception e) { Error("summary failed: " + e); }
             try { _completed?.Invoke(this, result); }
             catch (Exception e) { Error("completion callback failed: " + e); }
+            if (_options.QuitWhenDone) GuardQuit(); // APIShared quits the game after this callback
+        }
+
+        // The game may hang while it shuts down; a helper process ends it if it does.
+        private void GuardQuit()
+        {
+            if (_options.EndHungQuitAfter <= TimeSpan.Zero) return;
+            Info("the game is ended if it still runs " + (int)_options.EndHungQuitAfter.TotalSeconds + " s after the quit.");
+            MenuWatchdog.EndProcessIfStillRunningAfter(_options.EndHungQuitAfter);
         }
 
         /// <summary>True when the main menu is on screen (front-end scene, menu visible, no intro video).</summary>

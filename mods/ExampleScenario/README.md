@@ -46,9 +46,11 @@ Section `[Scenario]`:
 | `TimeoutMinutes` | `0` | wall-clock limit for the whole run; when it is reached the run is cancelled and fails. `0` = `RunMinutes * 4 + 15` |
 | `QuitWhenDone` | `false` | quit the game after the result (pass, fail or cancel) |
 | `RunInBackground` | `true` | keep the game running while its window has no focus; needed when several instances run scenarios at the same time |
-| `Spectator` | `false` | start the skirmish in spectator mode: no human player, the AI lords play each other. Needs an APIShared with the spectator overload (see Requirements); the overload is called through reflection, so the mod builds against any APIShared. Without it the mod logs one error, `Spectator=true needs an APIShared build with spectator support (StartSkirmish(..., bool spectator))`, and starts nothing |
+| `Spectator` | `false` | start the skirmish in spectator mode: no human player, the AI lords play each other. Needs an APIShared with the spectator overload (see Requirements); the overload is called through reflection, so the mod builds against any APIShared. Without it the mod logs one error, `Spectator=true needs an APIShared build with spectator support (StartSkirmish(..., bool spectator))`, and starts nothing. Use at least two opponents: a single AI lord wins after a few seconds and the victory screen stops the game time |
 | `Mute` | `false` | silence the game in this process while the scenario runs (no setting is changed) |
 | `MenuIdleMinutes` | `0` | close the game when it sits idle in the main menu this many minutes, also when the run never started; input in the game window resets the time. `0` = off; values below 4 count as 4 (the run may wait up to about 3 minutes in the menu) |
+| `StallMinutes` | `0` | close the game when its mission gets no game time this many minutes (a screen nobody closes, a freeze); input in the game window resets the time. `0` = off |
+| `CloseBriefing` | `true` | close the briefing screen after the start (step `close-briefing`), also when it shows up late; `false` leaves it open, so the mission waits (to watch it, or to test `StallMinutes`) |
 | `Screenshot` | `false` | after the run, centre the camera on the middle of the map and save `BepInEx/testkit/screenshots/scenario-<run>.png` (checks `camera` and `screenshot`) |
 
 An invalid configuration (empty map, unknown lord, bad castle/start/team, custom lords without APIShared 0.85.0)

@@ -9,7 +9,8 @@
 //      castles, start positions or teams: SkirmishStartOptions (APIShared 0.85.0 or later).
 //   3. Step "close-briefing" (mission bound): the game shows a briefing screen after the start and the simulation
 //      stands still until it is closed. Closes it with the game's own resume command; continues without it if
-//      no briefing appears within a few seconds.
+//      no briefing appears within a few seconds. A briefing that shows up later (slow loading with several games
+//      running) is closed by the harness (CloseLateBriefing). With CloseBriefing = false neither happens.
 //   4. Step "run-game-time" (mission bound): waits for a fresh PlayState and native tick progress, checks inside
 //      the simulation that the configured number of AI players exists (check "opponents"), then waits for
 //      RunMinutes of GAME time (native map ticks, 40 per second; not wall-clock time).
@@ -55,7 +56,7 @@ namespace Testkit.ExampleScenario
         private static List<OpponentSpec> _opponents;
         private static int? _peaceTime;
         private static int _runMinutes;
-        private static bool _spectator, _screenshot, _useSlotOptions;
+        private static bool _spectator, _screenshot, _useSlotOptions, _closeBriefing;
         private static MethodInfo _spectatorStart; // StartSkirmish(..., bool spectator), null if this APIShared lacks it
 
         private void Awake()
@@ -94,6 +95,13 @@ namespace Testkit.ExampleScenario
                 new ConfigDescription("Close the game when it sits idle in the main menu this many minutes (also " +
                     "when the run never started). Input in the game window resets the time. 0 = off; otherwise more " +
                     "than 4.", new AcceptableValueRange<int>(0, 1440)));
+            var closeBriefing = Config.Bind("Scenario", "CloseBriefing", true,
+                "Close the briefing screen after the start, also when it shows up late. With false the mission waits " +
+                "for someone to close it (useful to watch it, or to test StallMinutes).");
+            var stall = Config.Bind("Scenario", "StallMinutes", 0,
+                new ConfigDescription("Close the game when its mission gets no game time this many minutes (for " +
+                    "example a screen nobody closes). Input in the game window resets the time. 0 = off.",
+                    new AcceptableValueRange<int>(0, 1440)));
             var screenshot = Config.Bind("Scenario", "Screenshot", false,
                 "After the run, centre the camera on the middle of the map and save a screenshot to BepInEx/testkit/screenshots.");
 
@@ -139,6 +147,7 @@ namespace Testkit.ExampleScenario
             _peaceTime = peace.Value < 0 ? (int?)null : peace.Value;
             _runMinutes = run.Value;
             _screenshot = screenshot.Value;
+            _closeBriefing = closeBriefing.Value;
 
             var checks = new List<string> { "opponents" };
             if (_screenshot) checks.AddRange(new[] { "camera", "screenshot" });
@@ -150,12 +159,15 @@ namespace Testkit.ExampleScenario
                 Mute = mute.Value,
                 GlobalTimeout = TimeSpan.FromMinutes(timeout.Value > 0 ? timeout.Value : _runMinutes * 4 + 15),
                 MenuIdleLimit = TimeSpan.FromMinutes(menuIdle.Value > 0 ? Math.Max(menuIdle.Value, 4) : 0),
+                StallLimit = TimeSpan.FromMinutes(stall.Value),
+                CloseLateBriefing = _closeBriefing,
                 Checks = checks,
             }, BuildSteps);
             _scenario.Info("prepared: map=" + _map + " opponents=" + string.Join(",", _opponents) +
                            " peace=" + (_peaceTime?.ToString() ?? "default") + " run=" + _runMinutes + "min quit=" + quit.Value +
                            " spectator=" + _spectator + " screenshot=" + _screenshot +
-                           " menuIdle=" + (menuIdle.Value > 0 ? Math.Max(menuIdle.Value, 4) + "min" : "off"));
+                           " menuIdle=" + (menuIdle.Value > 0 ? Math.Max(menuIdle.Value, 4) + "min" : "off") +
+                           " stall=" + (stall.Value > 0 ? stall.Value + "min" : "off") + " closeBriefing=" + _closeBriefing);
         }
 
         private static IEnumerable<AutomationStep> BuildSteps(Scenario scenario)
@@ -164,7 +176,8 @@ namespace Testkit.ExampleScenario
             yield return new AutomationStep("start-skirmish", TimeSpan.FromMinutes(5), StartSkirmish);
 
             // The game opens a briefing after the start and the simulation waits until it is closed.
-            yield return new AutomationStep("close-briefing", TimeSpan.FromSeconds(60), CloseBriefing, missionBound: true);
+            if (_closeBriefing)
+                yield return new AutomationStep("close-briefing", TimeSpan.FromSeconds(60), CloseBriefing, missionBound: true);
 
             // Mission-bound: fails if the mission ends or is replaced. The step deadline is wall-clock and
             // generous (4x real time plus 2 minutes) because the game speed setting changes how fast game time runs.

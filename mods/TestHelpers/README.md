@@ -6,11 +6,11 @@ It is a plain library (`Testkit.Harness.dll`), not a plugin. The [ExampleScenari
 
 | piece | type | what it does |
 |---|---|---|
-| Run frame | `Scenario`, `ScenarioOptions` | waits for APIShared and the main menu, short pause, `Automation.Start` (retried while APIShared is not ready), watchdog with a global wall-clock limit that cancels the run, `Application.runInBackground`, optional mute, summary at the end; with `QuitWhenDone` the game also quits when the run never started; optional `MenuIdleLimit` |
+| Run frame | `Scenario`, `ScenarioOptions` | waits for APIShared and the main menu, short pause, `Automation.Start` (retried while APIShared is not ready), watchdog with a global wall-clock limit that cancels the run, `Application.runInBackground`, optional mute, summary at the end; with `QuitWhenDone` the game also quits when the run never started, and a helper process ends it if it hangs while shutting down (`EndHungQuitAfter`); optional `MenuIdleLimit` and `StallLimit` (watchdog), optional `CloseLateBriefing` (closes a briefing that shows up while the run is active) |
 | Result protocol | `TestReport` | `Report(check, ok, detail)` writes `INGAME_TEST run=<id> result=PASS\|FAIL step=<check> detail=...`; `Summarize` reports checks that never ran as FAIL and writes one `step=summary` line |
 | Simulation access | `Simulation.Run` | `AutomationRun.InSimulation`, retried each frame while it reports "Simulation is busy" |
 | Mute | `AudioMute` | silences the game inside the process: audio listener, audio sources, video sound. Also available as the stand-alone plugin [Mute](../Mute) |
-| Menu watchdog | `MenuWatchdog`, `MenuIdleClock`, `GameScreens` | closes a game that sits idle in the main menu (for example after a run that went back to the menu); input in the game window resets the idle time; works on a background thread, so a paused game is closed too. Also available as the stand-alone plugin [MenuWatchdog](../MenuWatchdog) |
+| Watchdog | `MenuWatchdog`, `WatchdogOptions`, `MenuIdleClock`, `GameScreens` | closes a stuck game: idle in the main menu (for example after a run that went back to the menu) or a mission without game time (a screen nobody closes, a freeze; needs a simulation tick feed, which `Scenario` registers); input in the game window resets the times; works on a background thread, so a paused game is closed too. Also available as the stand-alone plugin [MenuWatchdog](../MenuWatchdog) |
 | Opponent list | `OpponentSpec`, `SkirmishSlots` | parses `Rat, Snake/3, custom:Name/2#0#1` and builds APIShared `SkirmishAiSlot`s |
 | Camera | `CameraFocus` | centres the camera on a game tile with a feedback loop; detects the map-edge limit (`Clamped`); `MapCentreTile` gives the map centre; the player's camera movement stays locked until `ReleaseCamera()` |
 | Screenshot | `Screenshots.Capture` | `AutomationRun.TryCaptureScreenshot` and waits until the PNG is written |
@@ -114,6 +114,16 @@ result as one run, and a failed check fails the run even when the Automation ste
 - `MenuIdleLimit` must be longer than `MenuDelay` plus `StartBudget` (otherwise `Launch` throws); the watchdog ends
   the process if the game is still running 2 minutes after the close. Only one watchdog runs per process: the first
   `MenuWatchdog.Start` wins.
+- `StallLimit` counts map loading, the pause menu, an open briefing and the victory or defeat screen as "no game
+  time"; choose it longer than your longest map load and any deliberate pause. Only mission scenes count (skirmish,
+  campaign, tutorial), not the intro video.
+- A modded game can hang while it shuts down (seen with build 2.8.0.2 and the current mod set). With
+  `QuitWhenDone`, and whenever the watchdog closes the game, a small hidden PowerShell helper process is started that
+  ends the game if it still runs `EndHungQuitAfter` (default 2 minutes) after the quit; it checks the process start
+  time, so it never touches a new process with the same id. `MenuWatchdog.EndProcessIfStillRunningAfter` is public
+  for plugins that quit the game themselves.
+- A skirmish in spectator mode with a single AI lord ends after a few seconds: that lord wins at once and the
+  victory screen stops the game time. Use at least two opponents.
 
 ## Build and tests
 
