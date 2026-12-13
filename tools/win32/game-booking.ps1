@@ -25,7 +25,7 @@
   forcing it.
 
   Owner: -Owner is the display name. -Session (default: the environment variable CLAUDE_CODE_HOST_SESSION_ID, if set)
-  identifies the owner more strictly; when both a booking and the caller have a session id, they must match.
+  identifies the owner more strictly; bookings made with a session require that session for Check and Release.
 
   Refresh (on Take of an instance last used by someone else, unless -NoRefresh): BepInEx\plugins, config, patchers and
   core are mirrored from the instance's source folder (instance.json "source"; the window patcher is kept), the
@@ -34,7 +34,7 @@
   -ExcludePattern names files/folders never touched by the refresh (robocopy /XF and /XD wildcards).
 
   Start the game only through game-start.ps1: put an instance-check.ps1 next to the instances that calls
-  "game-booking.ps1 -Action Check -Name $Name" (example below), then an instance that is not booked by you refuses to
+  game-booking.ps1 -Action Check with the caller's identity (example below), then an instance that is not booked by you refuses to
   start. End it only with game-stop.ps1 -GameDir (never by process name: that closes everyone's games).
 
   Exit codes: 0 ok, 2 wrong call / list locked, 3 not enough free instances, 4 not enough memory,
@@ -48,7 +48,8 @@
 
   instance-check.ps1 in F:\SHC_Instances (called by game-start.ps1 before every start of an instance):
     param([string]$Name)
-    & "<path to>\game-booking.ps1" -InstancesRoot $PSScriptRoot -Action Check -Name $Name
+    & "<path to>\game-booking.ps1" -InstancesRoot $PSScriptRoot -Action Check -Name $Name `
+         -Owner $env:SHCDE_TESTKIT_BOOKING_OWNER
     exit $LASTEXITCODE
 #>
 param(
@@ -91,7 +92,7 @@ function Running([string]$n) {
 function Expired($b, [string]$n) { return -not (Running $n) -and ((Get-Date) - [datetime]$b.lastUsed).TotalMinutes -gt $ExpireMinutes }
 function Free([string]$n) { if (Running $n) { return $false }; $b = ReadJson $n; return ($null -eq $b) -or $b.refreshPending -or (Expired $b $n) }
 function FreeRamGB { return (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB }
-function Mine($b) { if ($Session -and $b.session) { return $b.session -eq $Session }; return $Owner -and ($b.owner -eq $Owner) }
+function Mine($b) { if ($b.session) { return $b.session -eq $Session }; return $Owner -and ($b.owner -eq $Owner) }
 function Overview {
     $z = @("Game instances, $(Get-Date -Format 'yyyy-MM-dd HH:mm') - free memory: $([math]::Round((FreeRamGB), 1)) GB - unused bookings expire after $ExpireMinutes min", '')
     foreach ($n in Instances) {
@@ -191,10 +192,11 @@ try {
         }
         'Check' {
             if (-not $Name) { Fail '-Name is missing.' 2; break }
+            if (-not ($Owner -or $Session)) { Fail 'Check requires -Owner or -Session.' 2; break }
             $b = ReadJson $Name
             if ($b -and $b.refreshPending) { Fail "$Name must be refreshed before it can start. Retry Take." 8; break }
             if (-not $b -or (Expired $b $Name)) { Fail "$Name is not booked. First: game-booking.ps1 -Action Take -Owner <name> -Name $Name" 6; break }
-            if (-not (Mine $b) -and ($Session -or $Owner)) { Fail "$Name is booked by '$($b.owner)'. Take a free one." 5; break }
+            if (-not (Mine $b)) { Fail "$Name is booked by '$($b.owner)'. Take a free one." 5; break }
             $b.lastUsed = $now; WriteJson $Name $b
         }
     }
