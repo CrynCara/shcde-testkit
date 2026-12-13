@@ -72,7 +72,9 @@ Rules:
    While its game runs, a booking never expires.
 3. **Fresh copy for a new owner:** when you take an instance that someone else used last, it is first mirrored from
    its source folder (`BepInEx\plugins`, `config`, `patchers`, `core`; Script Extender `CustomLords`/`ExtendedLords`),
-   so no leftovers of the previous test act on yours. Copy your own test plugins in again after taking it.
+   before the booking can be used. If a refresh fails, the instance is marked `REFRESH REQUIRED`. Fix the cause
+   and retry `Take`. An interrupted or failed mirror must complete even when `-NoRefresh` is set. Copy your test
+   plugins in after the booking succeeds.
    `-DisableConfig 'my.test.*.cfg'` switches test automation configs to `Enabled = false`; `-ExcludePattern` protects files and folders.
 4. **Memory check:** `Take` needs `-MinFreeGB` (8) free, plus `-ReserveGB` (5) for every further instance taken now
    and for every booked instance whose game is not running yet. If there is not enough, wait (exit 4) - do not lower the limits to force it.
@@ -90,7 +92,7 @@ exit $LASTEXITCODE
 
 Owner: `-Owner` is the display name; `-Session` (default: `CLAUDE_CODE_HOST_SESSION_ID` when set) identifies an agent
 session more strictly. Exit codes: 0 ok, 2 wrong call or list locked, 3 not enough free instances, 4 not enough memory,
-5 booked by someone else, 6 not booked, 7 game still running, 8 refresh failed.
+5 booked by someone else, 6 not booked, 7 game still running, 8 refresh failed or is still required.
 
 ## game-start.ps1
 

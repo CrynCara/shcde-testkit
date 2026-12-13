@@ -38,7 +38,7 @@
   start. End it only with game-stop.ps1 -GameDir (never by process name: that closes everyone's games).
 
   Exit codes: 0 ok, 2 wrong call / list locked, 3 not enough free instances, 4 not enough memory,
-  5 booked by someone else, 6 not booked, 7 game still running, 8 refresh failed.
+  5 booked by someone else, 6 not booked, 7 game still running, 8 refresh failed or is still required.
 
 .EXAMPLE
   .\game-booking.ps1 -InstancesRoot F:\SHC_Instances -Action Take -Owner "AI attack test" -Purpose "rusher"
@@ -89,14 +89,15 @@ function Running([string]$n) {
     return $script:paths -contains (Join-Path (Join-Path $Root $n) $ExeName)
 }
 function Expired($b, [string]$n) { return -not (Running $n) -and ((Get-Date) - [datetime]$b.lastUsed).TotalMinutes -gt $ExpireMinutes }
-function Free([string]$n) { if (Running $n) { return $false }; $b = ReadJson $n; return ($null -eq $b) -or (Expired $b $n) }
+function Free([string]$n) { if (Running $n) { return $false }; $b = ReadJson $n; return ($null -eq $b) -or $b.refreshPending -or (Expired $b $n) }
 function FreeRamGB { return (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB }
 function Mine($b) { if ($Session -and $b.session) { return $b.session -eq $Session }; return $Owner -and ($b.owner -eq $Owner) }
 function Overview {
     $z = @("Game instances, $(Get-Date -Format 'yyyy-MM-dd HH:mm') - free memory: $([math]::Round((FreeRamGB), 1)) GB - unused bookings expire after $ExpireMinutes min", '')
     foreach ($n in Instances) {
         $b = ReadJson $n; $r = Running $n
-        if ($b -and -not (Expired $b $n)) { $z += "$n  BOOKED  $($b.owner)  since $(([datetime]$b.since).ToString('MM-dd HH:mm'))$(if ($r) { '  [game running]' })  $($b.purpose)" }
+        if ($b -and $b.refreshPending) { $z += "$n  REFRESH REQUIRED (last attempt: $($b.owner))" }
+        elseif ($b -and -not (Expired $b $n)) { $z += "$n  BOOKED  $($b.owner)  since $(([datetime]$b.since).ToString('MM-dd HH:mm'))$(if ($r) { '  [game running]' })  $($b.purpose)" }
         elseif ($r) { $z += "$n  UNCLEAR  game running, but nobody booked it" }
         else { $v = ReadJson $n 'last'; $z += "$n  free$(if ($v) { "    (last: $($v.owner))" })" }
     }
@@ -140,7 +141,6 @@ if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Di
 if ($Name -and (Instances) -notcontains $Name) { Fail "no instance '$Name'. There are: $((Instances) -join ', ')" 2; exit 2 }
 $mutex = New-Object System.Threading.Mutex($false, 'Global\SHCDE_Testkit_Booking')
 $have = $false
-$taken = @()
 try {
     try { $have = $mutex.WaitOne(60000) } catch [System.Threading.AbandonedMutexException] { $have = $true }
     if (-not $have) { Fail 'the list is locked, try again in a moment.' 2; exit 2 }
@@ -152,13 +152,29 @@ try {
             # instances this owner had last first (no refresh needed)
             $pick = @($cand | Where-Object { Free $_ } | Sort-Object { $v = ReadJson $_ 'last'; if ($v -and (Mine $v)) { 0 } else { 1 } }, { $d = $_ -replace '\D', ''; if ($d) { [int]$d } else { 0 } }, { $_ })
             if ($pick.Count -lt $Count) { Fail "only $($pick.Count) of $Count instances free. Wait; do not make another instance." 3; break }
-            $idle = @(Instances | Where-Object { $b = ReadJson $_; $b -and -not (Running $_) -and -not (Expired $b $_) }).Count
+            $idle = @(Instances | Where-Object { $b = ReadJson $_; $b -and -not $b.refreshPending -and -not (Running $_) -and -not (Expired $b $_) }).Count
             $need = $MinFreeGB + $ReserveGB * ($Count - 1) + $ReserveGB * $idle
             if ((FreeRamGB) -lt $need) { Fail ("not enough memory: {0:N1} GB free, {1} GB needed ({2} booked instances without a running game counted)." -f (FreeRamGB), $need, $idle) 4; break }
             foreach ($n in $pick[0..($Count - 1)]) {
                 $v = ReadJson $n 'last'; $old = ReadJson $n; if ($old) { $v = $old }
-                $taken += [pscustomobject]@{ n = $n; refresh = -not ($v -and (Mine $v)) }
-                WriteJson $n ([ordered]@{ instance = $n; owner = $Owner; session = $Session; purpose = $Purpose; since = $now; lastUsed = $now })
+                $dirty = $v -and $v.refreshPending
+                $needsRefresh = $dirty -or (-not $NoRefresh -and -not ($v -and (Mine $v)))
+                $booking = [ordered]@{ instance = $n; owner = $Owner; session = $Session; purpose = $Purpose; since = $now; lastUsed = $now }
+                if ($needsRefresh) {
+                    # Persist the pending state before mirroring. The booking lock prevents another Take
+                    # from using the instance until the refresh finishes or this process exits.
+                    $booking.refreshPending = $true
+                    WriteJson $n $booking
+                    try { Refresh $n }
+                    catch { Fail "${n}: refresh failed ($($_.Exception.Message))" 8; continue }
+                    $booking.Remove('refreshPending')
+                    $booking.lastUsed = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+                    WriteJson $n $booking
+                    "$n booked and refreshed from its source: $Root\$n"
+                } else {
+                    WriteJson $n $booking
+                    "$n booked, content unchanged: $Root\$n"
+                }
             }
         }
         'Release' {
@@ -176,6 +192,7 @@ try {
         'Check' {
             if (-not $Name) { Fail '-Name is missing.' 2; break }
             $b = ReadJson $Name
+            if ($b -and $b.refreshPending) { Fail "$Name must be refreshed before it can start. Retry Take." 8; break }
             if (-not $b -or (Expired $b $Name)) { Fail "$Name is not booked. First: game-booking.ps1 -Action Take -Owner <name> -Name $Name" 6; break }
             if (-not (Mine $b) -and ($Session -or $Owner)) { Fail "$Name is booked by '$($b.owner)'. Take a free one." 5; break }
             $b.lastUsed = $now; WriteJson $Name $b
@@ -183,12 +200,5 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $Root 'BOOKINGS.txt'), ((Overview) -join "`r`n") + "`r`n", $Utf8)
 } finally { if ($have) { $mutex.ReleaseMutex() }; $mutex.Dispose() }
-# refresh outside the lock so others need not wait (the instance is already booked)
-foreach ($e in $taken) {
-    if ($e.refresh -and -not $NoRefresh) {
-        try { Refresh $e.n; "$($e.n) booked and refreshed from its source: $Root\$($e.n)" }
-        catch { Fail "$($e.n): refresh failed ($($_.Exception.Message))" 8 }
-    } else { "$($e.n) booked, content unchanged: $Root\$($e.n)" }
-}
 if ($Action -eq 'List') { Overview }
 exit $script:code
