@@ -68,7 +68,7 @@ Rules:
    Instances the same owner had last are preferred. `BOOKINGS.txt` in the instances folder always shows the current state.
 2. **10-minute rule:** a booking whose game is not running and that was not used for 10 minutes (`-ExpireMinutes`)
    counts as free again. So forgotten bookings free themselves. Every `game-start.ps1` (through `instance-check.ps1`,
-   see below) renews the booking; before a longer pause on purpose, call `-Action Check -Name <instance>` again.
+   see below) renews the booking; before a longer pause on purpose, call `-Action Check -Name <instance>` again with the same owner or session identity.
    While its game runs, a booking never expires.
 3. **Fresh copy for a new owner:** when you take an instance that someone else used last, it is first mirrored from
    its source folder (`BepInEx\plugins`, `config`, `patchers`, `core`; Script Extender `CustomLords`/`ExtendedLords`),
@@ -84,12 +84,16 @@ Make `game-start.ps1` enforce the list: put `instance-check.ps1` into the instan
 
 ```powershell
 param([string]$Name)
-& "<path to>\game-booking.ps1" -InstancesRoot $PSScriptRoot -Action Check -Name $Name
+& "<path to>\game-booking.ps1" -InstancesRoot $PSScriptRoot -Action Check -Name $Name `
+         -Owner $env:SHCDE_TESTKIT_BOOKING_OWNER
 exit $LASTEXITCODE
 ```
 
 Owner: `-Owner` is the display name; `-Session` (default: `CLAUDE_CODE_HOST_SESSION_ID` when set) identifies an agent
-session more strictly. Exit codes: 0 ok, 2 wrong call or list locked, 3 not enough free instances, 4 not enough memory,
+session more strictly. Before running the examples, set `SHCDE_TESTKIT_BOOKING_OWNER` to the same value as
+`-Owner` on `Take`. For an explicit `-Session`, have the hook pass the same session ID from your session's environment.
+A booking made with a session ID requires that ID. A booking made without one can be checked by its owner name.
+Exit codes: 0 ok, 2 wrong call or list locked, 3 not enough free instances, 4 not enough memory,
 5 booked by someone else, 6 not booked, 7 game still running, 8 refresh failed.
 
 ## game-start.ps1
