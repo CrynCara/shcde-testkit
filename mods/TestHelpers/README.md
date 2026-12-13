@@ -79,6 +79,33 @@ One entry is `[custom:]Name[/Castle][#Start[#Team]]`:
 | `#Start` | zero-based start position (the map's keep slot) |
 | `#Start#Team` | plus one-based team; equal teams are allied. `##2` sets only the team |
 
+### Fix the setup: castle and start position
+
+Without `/Castle` and `#Start` the game picks the castle and the start position at random, so two runs of the same
+test differ. For a test you want to repeat or compare, always give both, and the team when it matters:
+
+```
+Opponents = Rat/2#0#1, custom:My Lord/3#1#2
+```
+
+This plays the Rat with castle 2 on start position 0 in team 1, and the custom lord with castle 3 on start
+position 1 in team 2. Built-in lords with castle and start position also need `SkirmishSlots`, so APIShared
+0.85.0 or later. Check the map's number of keep slots: start positions are zero-based.
+
+### Start from a save instead
+
+To test a fixed game situation (a built castle, a running economy), load a local single-player save instead of
+starting a skirmish. `LoadSave` waits for the ready main menu itself; use an unbound step, like for `StartSkirmish`:
+
+```csharp
+yield return new AutomationStep("load", TimeSpan.FromMinutes(5),
+    run => run.LoadSave("my-test-state.sav"));   // relative to the game's Saves folder, or an absolute path
+yield return new AutomationStep("check", TimeSpan.FromMinutes(5), Check, missionBound: true);
+```
+
+Keep the save next to your test plugin and copy it into the instance's Saves folder before the start, so the test
+does not depend on someone's own saves.
+
 ## Log lines
 
 `TestReport` uses the Automation run id, so `tools/analysis/test_results.py` shows checks and the APIShared run
