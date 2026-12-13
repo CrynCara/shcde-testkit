@@ -136,8 +136,9 @@ folder instead (restart preparations go to `Inst` below it). `Documents\SHCDE\AP
 - Opt-in per start. Without the switch nothing changes; a variable set by the caller is passed on as before.
 - Refused (exit 1) for a folder without `instance.json`, so the original game folder is never written to.
 - An isolated instance starts with the mod defaults (or the plugin-local settings that APIShared migrates), not with
-  the values from Documents. The folder stays between starts and is not part of the refresh on `Take`; delete
-  `_profile\APIShared` for clean defaults.
+  the values from Documents. The folder stays between starts of the same owner. The refresh on `Take` (a new
+  owner) deletes it, so the next owner does not inherit the previous owner's values; delete `_profile\APIShared`
+  yourself for clean defaults in between.
 - Needs an APIShared build that reads the variable; older builds ignore it and keep using Documents.
 
 Checks before the start (any failure: exit 1, message on stderr, nothing started): game not already running;

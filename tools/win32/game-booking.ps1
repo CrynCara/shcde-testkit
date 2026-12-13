@@ -127,6 +127,9 @@ function Refresh([string]$n) {
         $s = Join-Path $LocalLow "$srcProduct\$t"
         if ($info.product -and (Test-Path -LiteralPath $s)) { Mirror $s (Join-Path $LocalLow "$($info.product)\$t") @() }
     }
+    # instance-own APIShared settings (game-start.ps1 -IsolateSettings) belong to the previous owner
+    $settings = Join-Path $k '_profile\APIShared'
+    if (Test-Path -LiteralPath $settings) { Remove-Item -LiteralPath $settings -Recurse -Force }
     $cfg = Join-Path $k 'BepInEx\config'
     foreach ($m in $DisableConfig) {
         foreach ($f in Get-ChildItem -LiteralPath $cfg -Filter $m -ErrorAction SilentlyContinue) {
