@@ -1,0 +1,11 @@
+{
+  "GUID": "xcara.testkit.localnet",
+  "Author": "xCara",
+  "Name": "Testkit LocalNet",
+  "Description": "Test tool for game copies: two copies on one PC play a multiplayer match over 127.0.0.1 instead of Steam and report every resync. Does nothing without its start variable.",
+  "Version": "0.2.0",
+  "SupportedGameVersions": [ "2.8.0.2" ],
+  "Manifest": 1,
+  "MinimumScriptExtenderVersion": "2.14.0",
+  "Dependencies": [ { "GUID": "APIShared_Serp", "MinimumVersion": "0.85.0" } ]
+}

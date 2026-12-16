@@ -10,6 +10,7 @@ Stronghold Crusader DE during test runs.
 | `game-start.ps1` | Start the game directly from its exe (no Steam), after safety checks |
 | `game-stop.ps1` | End the running game: graceful close first, kill only with `-Force` |
 | `game-control.ps1` | Send mouse/keyboard actions to the game window and take screenshots |
+| `local-net-pair.ps1` | Multiplayer test: two instances play one match with each other over 127.0.0.1, see [mods/LocalNet](../../mods/LocalNet/README.md) |
 | `keep-running.ps1` | Keep the game in the foreground (it pauses otherwise) and take periodic screenshots |
 
 ## Safety

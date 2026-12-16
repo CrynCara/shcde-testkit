@@ -30,6 +30,7 @@ The full method is in [docs/METHOD.md](docs/METHOD.md). Verified in game on 2026
 - [mods/ExampleScenario](mods/ExampleScenario) - example test scenario: automated skirmish via APIShared Automation, disabled by default (tests in `mods/ExampleScenario.Tests`: `dotnet test -c Release`)
 - [mods/TestHelpers](mods/TestHelpers) - shared helpers for test plugins (`Testkit.Harness.dll`): run frame with watchdog, result protocol, simulation access, opponent list with custom lords, mute, camera on a tile, screenshot (tests in `mods/TestHelpers.Tests`: `dotnet test -c Release`)
 - [mods/Mute](mods/Mute) - silences the game inside the process for test runs, disabled by default
+- [mods/LocalNet](mods/LocalNet) - two game copies on one PC play a multiplayer match with each other over 127.0.0.1 (no second Steam account) and report every desync; run with `tools/win32/local-net-pair.ps1`, inactive otherwise
 - [mods/MenuWatchdog](mods/MenuWatchdog) - closes a test game that sits idle in the main menu, disabled by default
 - [tools/analysis](tools/analysis) - offline log analysis (`observer_summary.py`, `compare_runs.py`, `test_results.py`; Python 3, stdlib only; tests: `py -3 -m unittest discover -s tools/analysis/tests`)
 - [mods/InstanceWindow](mods/InstanceWindow) - preloader patcher for game instances (window title for UU-ImGUI)
