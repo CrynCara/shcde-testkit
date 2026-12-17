@@ -123,6 +123,7 @@ try {
         foreach ($c in $copies) {
             $text = Read-Shared (Join-Path $c.Dir 'BepInEx\LogOutput.log')
             if ($text -match '\[LocalNet\] \S+ \w+ FINISHED') { $done++ }
+            elseif ($text -match 'LOBBY_LAUNCH_BLOCKED .*?operation=\w+: (?!Warte auf|Waiting for)([^;\r\n]+)') { $reason = "a mod blocks the multiplayer start in $($c.Role): $($Matches[1])" }
             elseif ($text -match '\[LocalNet\] inactive') { $reason = "plugin inactive in $($c.Role)" }
             elseif (-not (Test-Running $c.Dir)) { $reason = "the $($c.Role) game ended" }
         }
