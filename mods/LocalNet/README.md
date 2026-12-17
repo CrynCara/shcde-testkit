@@ -103,7 +103,22 @@ they are moved back to `BepInEx\plugins`.
 
 ## Status
 
-0.2.0, tested in game on 2026-12-16 (game build 24816905, Script Extender 2.15.2, APIShared 0.91.0, no gameplay mods).
+With gameplay mods (2026-12-16 and 2026-12-17, same build, a set of 13 plugin folders with custom buildings, goods
+and AI lords, `-AllPlugins`):
+
+| Run | Equal states | Resyncs | Notes |
+|---|---|---|---|
+| save at tick 16000, load, play on to 24000, save again | 80 of 80 after loading | 0 / 0 | counter-check detected |
+| load chain (load, play, save, load again), three parts | 100 of 100, 70 of 70, 40 of 40 | 0 / 0 | |
+| 100 ms and 200 ms delay | 120 of 120 each | 0 / 0 | counter-check detected |
+| 49-minute match, AI raids with battering rams (switched on by a separate private helper) | 590 of 590 | 0 / 0 | 11 rams built, 15 ram attacks on buildings; both sides log the same ram moves |
+
+The own comparison covers mod buildings only as far as they count as buildings in the game. A mod that registers
+itself for protected saves can block the multiplayer start; the script then stops with a message instead of waiting.
+Stalls of 6 to 30 seconds in some runs came from buffered copies onto the instance drive outside the match (see
+`tools/win32/README.md`, `game-booking.ps1`); after 20 seconds the game drops the other player.
+
+Without gameplay mods: 0.2.0, tested in game on 2026-12-16 (game build 24816905, Script Extender 2.15.2, APIShared 0.91.0, no gameplay mods).
 Map `2v2 KI-Turnier Fertility.map`, two human players and two AI lords, speed 90.
 
 Full order sequence, no peace time, 72000 ticks (30 game minutes, about 15 minutes real time):
@@ -125,6 +140,6 @@ Building orders only (version 0.1.0), 24000 ticks (10 game minutes, about 4.5 mi
 | roles swapped, 100 ms delay | 120 of 120 | 0 / 0 | 6 of 6 | changed at tick 24102, different state at 24200, one resync on both sides, equal again at 24400 |
 
 A whole run of 24000 ticks including start and shutdown takes about seven minutes. Also checked: inactive in a copy without the start variable; the
-folder check refuses the main game folder (checked outside the game). Not tested yet: gameplay mods, saving and loading, a player leaving, sending a map the guest lacks.
+folder check refuses the main game folder (checked outside the game). Not tested yet: a player leaving on purpose, sending a map the guest lacks.
 
 Known: the host game does not react to the close request after a multiplayer match and is ended by force after 20 seconds.

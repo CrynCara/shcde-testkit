@@ -76,6 +76,10 @@ Rules:
    before the booking can be used. If a refresh fails, the instance is marked `REFRESH REQUIRED`. Fix the cause
    and retry `Take`. An interrupted or failed mirror must complete even when `-NoRefresh` is set. Copy your test
    plugins in after the booking succeeds.
+   The mirror (like the copy made by `game-instance.ps1 -Action New`) uses `robocopy /J`, unbuffered I/O: a buffered copy of
+   several GB fills the Windows write cache, and on a slow drive (a QLC SSD once its own cache is full) every running test
+   game on that drive then freezes on its next log write until the cache has drained, for up to 30 seconds. Copy
+   large files into instances unbuffered too, or keep the instances on a fast drive.
    `-DisableConfig 'my.test.*.cfg'` switches test automation configs to `Enabled = false`; `-ExcludePattern` protects files and folders.
 4. **Memory check:** `Take` needs `-MinFreeGB` (8) free, plus `-ReserveGB` (5) for every further instance taken now
    and for every booked instance whose game is not running yet. If there is not enough, wait (exit 4) - do not lower the limits to force it.

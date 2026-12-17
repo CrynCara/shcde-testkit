@@ -144,7 +144,7 @@ if (Test-Path -LiteralPath $target) { Write-Err "game-instance: $target already 
 if ($WindowPatcher -and -not (Test-Path -LiteralPath $WindowPatcher -PathType Leaf)) { Write-Err "game-instance: -WindowPatcher not found: $WindowPatcher"; exit 1 }
 
 Write-Output "copying $SourceDir -> $target"
-& robocopy.exe $SourceDir $target /E /MT:16 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP /XF LogOutput.log session.lock harmony_interop_cache.dat | Out-Null
+& robocopy.exe $SourceDir $target /E /J /MT:16 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP /XF LogOutput.log session.lock harmony_interop_cache.dat | Out-Null
 if ($LASTEXITCODE -ge 16) { Write-Err "game-instance: robocopy failed (code $LASTEXITCODE)."; exit 1 }
 # codes 8..15: some files were not copied (usually files locked by the running source game)
 if ($LASTEXITCODE -ge 8) { Write-Output "warning: robocopy code $LASTEXITCODE (some locked files skipped)" }

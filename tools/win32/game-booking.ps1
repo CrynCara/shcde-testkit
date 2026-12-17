@@ -105,7 +105,7 @@ function Overview {
     return $z
 }
 function Mirror([string]$from, [string]$to, [string[]]$xf) {
-    $a = @($from, $to, '/MIR', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+    $a = @($from, $to, '/MIR', '/J', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
     $x = @($xf) + @($ExcludePattern) | Where-Object { $_ }
     if ($x.Count) { $a += '/XF'; $a += $x }
     if ($ExcludePattern.Count) { $a += '/XD'; $a += $ExcludePattern }

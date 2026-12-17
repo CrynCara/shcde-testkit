@@ -39,7 +39,7 @@ namespace Testkit.Observer
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "xcara.testkit.observer";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
         private const string Prefix = "TESTKIT observer: ";
         private const int MaxPendingSamples = 64; // safety net if the drain does not run
         // Compile-time check: the pure schedule's 40 ticks/s must equal SE's DeterministicClock rate
